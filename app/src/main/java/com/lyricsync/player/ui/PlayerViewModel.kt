@@ -376,17 +376,29 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun excludeFolder(folderPath: String) {
-        if (folderPath.isBlank()) return
-        container.libraryPreferences.addExcludedFolder(folderPath)
+        excludeFolders(listOf(folderPath))
+    }
+
+    fun excludeFolders(folderPaths: Collection<String>) {
+        val valid = folderPaths.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        if (valid.isEmpty()) return
+        valid.forEach { container.libraryPreferences.addExcludedFolder(it) }
         val updated = container.libraryPreferences.getExcludedFolders()
-        _uiState.update {
-            it.copy(
+        _uiState.update { state ->
+            val curSel = state.selectedFolderPath
+            val shouldReset = curSel != null && valid.any { ex ->
+                curSel == ex || curSel.startsWith("$ex/")
+            }
+            state.copy(
                 excludedFolders = updated,
-                selectedFolderPath = if (it.selectedFolderPath == folderPath) null else it.selectedFolderPath
+                selectedFolderPath = if (shouldReset) null else curSel
             )
         }
         applyLibraryFilters()
-        showMessage("폴더를 라이브러리에서 제외했습니다.")
+        showMessage(
+            if (valid.size == 1) "폴더를 라이브러리에서 제외했습니다."
+            else "${valid.size}개 폴더를 라이브러리에서 제외했습니다."
+        )
     }
 
     fun restoreExcludedFolder(folderPath: String) {

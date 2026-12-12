@@ -5,6 +5,12 @@ All notable changes to **LyricSync** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] - 2026-12-12
+
+### Changed
+- **폴더·곡 통합 다중 선택 모드**: 폴더 행의 개별 재생목록 추가/숨김 아이콘을 제거하고, 길게 누르기 또는 다중 선택 모드로 폴더와 곡을 함께 선택해 재생목록에 일괄 추가할 수 있도록 개선
+- **조건부 폴더 숨김 버튼**: 다중 선택 시 **폴더만 선택된 경우**에만 상단 `숨김` 버튼이 활성화되며, 폴더와 곡이 섞여서 선택되거나 곡만 선택된 경우 `숨김` 버튼이 자동 비활성화(disable)되도록 적용
+
 ## [1.4.1] - 2026-12-12
 
 ### Removed

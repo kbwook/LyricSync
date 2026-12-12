@@ -96,7 +96,7 @@ fun LibraryScreen(
     onSelectAlbum: (String?) -> Unit,
     onSelectArtist: (String?) -> Unit,
     onSelectPlaylist: (Long?) -> Unit,
-    onExcludeFolder: (String) -> Unit,
+    onExcludeFolders: (List<String>) -> Unit,
     onRestoreExcludedFolder: (String) -> Unit,
     onToggleAutoExcludeRecordings: (Boolean) -> Unit,
     onToggleAutoEmbedLyrics: (Boolean) -> Unit,
@@ -128,9 +128,10 @@ fun LibraryScreen(
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var showAddTracksToPlaylistDialog by remember { mutableStateOf(false) }
 
-    // 다중 선택 모드 (곡 리스트 / 폴더·앨범·아티스트 내부에서 여러 곡 선택 → 재생목록 생성/추가)
+    // 다중 선택 모드 (폴더 + 곡 통합 다중 선택 → 재생목록 추가 / 폴더 전용 숨김)
     var selectionMode by remember { mutableStateOf(false) }
     val selectedTrackIds = remember { mutableStateListOf<Long>() }
+    val selectedFolderPaths = remember { mutableStateListOf<String>() }
     var pendingTrackIdsForPlaylist by remember { mutableStateOf<List<Long>?>(null) }
 
     val tabs = listOf("곡", "폴더", "앨범", "아티스트", "재생목록")
@@ -149,15 +150,40 @@ fun LibraryScreen(
     fun exitSelectionMode() {
         selectionMode = false
         selectedTrackIds.clear()
+        selectedFolderPaths.clear()
     }
 
     fun toggleTrackSelection(trackId: Long) {
         if (trackId in selectedTrackIds) {
             selectedTrackIds.remove(trackId)
-            if (selectedTrackIds.isEmpty()) selectionMode = false
+            if (selectedTrackIds.isEmpty() && selectedFolderPaths.isEmpty()) selectionMode = false
         } else {
             selectedTrackIds.add(trackId)
         }
+    }
+
+    fun toggleFolderSelection(folderPath: String) {
+        if (folderPath in selectedFolderPaths) {
+            selectedFolderPaths.remove(folderPath)
+            if (selectedTrackIds.isEmpty() && selectedFolderPaths.isEmpty()) selectionMode = false
+        } else {
+            selectedFolderPaths.add(folderPath)
+        }
+    }
+
+    fun resolveSelectedTrackIds(): List<Long> {
+        val fromFolders = if (selectedFolderPaths.isEmpty()) {
+            emptyList()
+        } else {
+            filteredTracks.filter { t ->
+                val dir = FolderTreeHelper.normalize(t.folderPath)
+                selectedFolderPaths.any { fp ->
+                    val normFp = FolderTreeHelper.normalize(fp)
+                    dir == normFp || dir.startsWith("$normFp/")
+                }
+            }.map { it.id }
+        }
+        return (fromFolders + selectedTrackIds).distinct()
     }
 
     // Android 시스템 뒤로가기 버튼 계층형 처리 (앱 즉시 종료 방지)
@@ -204,8 +230,11 @@ fun LibraryScreen(
     Scaffold(
         topBar = {
             if (selectionMode) {
+                val totalSelected = selectedFolderPaths.size + selectedTrackIds.size
+                // 폴더만 선택되고 곡은 섞이지 않은 경우에만 '숨김' 활성화
+                val canHideFolders = selectedFolderPaths.isNotEmpty() && selectedTrackIds.isEmpty()
                 TopAppBar(
-                    title = { Text("${selectedTrackIds.size}곡 선택됨", fontWeight = FontWeight.Bold) },
+                    title = { Text("${totalSelected}개 선택됨", fontWeight = FontWeight.Bold) },
                     navigationIcon = {
                         IconButton(onClick = { exitSelectionMode() }) {
                             Icon(Icons.Default.Close, contentDescription = "선택 취소")
@@ -214,13 +243,23 @@ fun LibraryScreen(
                     actions = {
                         TextButton(
                             onClick = {
-                                if (selectedTrackIds.isNotEmpty()) {
-                                    pendingTrackIdsForPlaylist = selectedTrackIds.toList()
+                                onExcludeFolders(selectedFolderPaths.toList())
+                                exitSelectionMode()
+                            },
+                            enabled = canHideFolders
+                        ) {
+                            Text("숨김")
+                        }
+                        TextButton(
+                            onClick = {
+                                val ids = resolveSelectedTrackIds()
+                                if (ids.isNotEmpty()) {
+                                    pendingTrackIdsForPlaylist = ids
                                 }
                             },
-                            enabled = selectedTrackIds.isNotEmpty()
+                            enabled = totalSelected > 0
                         ) {
-                            Text("재생목록에 저장")
+                            Text("재생목록 추가")
                         }
                     }
                 )
@@ -503,6 +542,7 @@ fun LibraryScreen(
 
                     1 -> {
                         // 폴더 탭: 기본 계층형(Hierarchy) 트리 vs 옵션 전체 폴더 풀어서 보기(Flat)
+                        // 개별 폴더 아이콘 없이 길게 누르기 / 다중 선택 모드로 폴더·곡 통합 선택 지원
                         if (state.flatFolderView) {
                             val folderMap = remember(filteredTracks) {
                                 filteredTracks.groupBy { it.folderPath.ifBlank { "Root" } }
@@ -513,13 +553,20 @@ fun LibraryScreen(
                                 LazyColumn(modifier = Modifier.fillMaxSize()) {
                                     items(entries, key = { it.key }) { (folderPath, list) ->
                                         val folderName = list.firstOrNull()?.folderName ?: folderPath
-                                        GroupRowWithActions(
+                                        SelectableGroupRow(
                                             icon = Icons.Default.Folder,
                                             title = folderName,
                                             subtitle = "${list.size}곡 · $folderPath",
-                                            onClick = { onSelectFolder(folderPath) },
-                                            onAddGroupToPlaylist = { pendingTrackIdsForPlaylist = list.map { it.id } },
-                                            onExcludeFolder = { onExcludeFolder(folderPath) }
+                                            selectionMode = selectionMode,
+                                            isSelected = folderPath in selectedFolderPaths,
+                                            onClick = {
+                                                if (selectionMode) toggleFolderSelection(folderPath)
+                                                else onSelectFolder(folderPath)
+                                            },
+                                            onLongClick = {
+                                                selectionMode = true
+                                                if (folderPath !in selectedFolderPaths) selectedFolderPaths.add(folderPath)
+                                            }
                                         )
                                     }
                                 }
@@ -532,8 +579,7 @@ fun LibraryScreen(
                                         onBack = {
                                             onSelectFolder(null)
                                             exitSelectionMode()
-                                        },
-                                        onAddAllToPlaylist = { pendingTrackIdsForPlaylist = folderTracks.map { it.id } }
+                                        }
                                     )
                                     LazyColumn(Modifier.fillMaxSize()) {
                                         itemsIndexed(folderTracks, key = { _, t -> t.id }) { idx, track ->
@@ -556,7 +602,7 @@ fun LibraryScreen(
                                 }
                             }
                         } else {
-                            // 기본값: 계층형(Hierarchy) 폴더 트리 탐색
+                            // 기본값: 계층형(Hierarchy) 폴더 트리 탐색 (폴더 + 곡 동시 다중 선택 지원)
                             val level = remember(filteredTracks, state.selectedFolderPath) {
                                 FolderTreeHelper.getHierarchyLevel(filteredTracks, state.selectedFolderPath)
                             }
@@ -564,28 +610,32 @@ fun LibraryScreen(
                                 if (level.canGoUp) {
                                     val parent = FolderTreeHelper.parentPath(level.currentPath, level.rootPath)
                                     val currentFolderName = level.currentPath.substringAfterLast('/').ifBlank { level.currentPath }
-                                    val allInSubtree = remember(level) {
-                                        level.directTracks + level.childFolders.flatMap { it.tracks }
-                                    }
+                                    val totalInSubtree = level.directTracks.size + level.childFolders.sumOf { it.totalTrackCount }
                                     SubListHeader(
                                         title = currentFolderName,
-                                        count = allInSubtree.size,
+                                        count = totalInSubtree,
                                         onBack = {
                                             onSelectFolder(parent)
                                             exitSelectionMode()
-                                        },
-                                        onAddAllToPlaylist = { pendingTrackIdsForPlaylist = allInSubtree.map { it.id } }
+                                        }
                                     )
                                 }
                                 LazyColumn(Modifier.fillMaxSize()) {
                                     items(level.childFolders, key = { "dir:${it.fullPath}" }) { node ->
-                                        GroupRowWithActions(
+                                        SelectableGroupRow(
                                             icon = Icons.Default.Folder,
                                             title = node.name,
                                             subtitle = "${node.totalTrackCount}곡",
-                                            onClick = { onSelectFolder(node.fullPath) },
-                                            onAddGroupToPlaylist = { pendingTrackIdsForPlaylist = node.tracks.map { it.id } },
-                                            onExcludeFolder = { onExcludeFolder(node.fullPath) }
+                                            selectionMode = selectionMode,
+                                            isSelected = node.fullPath in selectedFolderPaths,
+                                            onClick = {
+                                                if (selectionMode) toggleFolderSelection(node.fullPath)
+                                                else onSelectFolder(node.fullPath)
+                                            },
+                                            onLongClick = {
+                                                selectionMode = true
+                                                if (node.fullPath !in selectedFolderPaths) selectedFolderPaths.add(node.fullPath)
+                                            }
                                         )
                                     }
                                     itemsIndexed(level.directTracks, key = { _, t -> "trk:${t.id}" }) { idx, track ->
@@ -834,7 +884,7 @@ private fun SubListHeader(
     title: String,
     count: Int,
     onBack: () -> Unit,
-    onAddAllToPlaylist: () -> Unit
+    onAddAllToPlaylist: (() -> Unit)? = null
 ) {
     Row(
         modifier = Modifier
@@ -846,8 +896,40 @@ private fun SubListHeader(
         TextButton(onClick = onBack) {
             Text("← $title (${count}곡)", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        IconButton(onClick = onAddAllToPlaylist) {
-            Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = "전체 곡을 재생목록에 추가")
+        if (onAddAllToPlaylist != null) {
+            IconButton(onClick = onAddAllToPlaylist) {
+                Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = "전체 곡을 재생목록에 추가")
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SelectableGroupRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    selectionMode: Boolean,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (selectionMode) {
+            Checkbox(checked = isSelected, onCheckedChange = { onClick() })
+        }
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

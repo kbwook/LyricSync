@@ -205,7 +205,7 @@ private fun LyricSyncRoot(
                 onSelectAlbum = vm::selectAlbum,
                 onSelectArtist = vm::selectArtist,
                 onSelectPlaylist = vm::selectPlaylist,
-                onExcludeFolder = vm::excludeFolder,
+                onExcludeFolders = vm::excludeFolders,
                 onRestoreExcludedFolder = vm::restoreExcludedFolder,
                 onToggleAutoExcludeRecordings = vm::setAutoExcludeRecordings,
                 onToggleAutoEmbedLyrics = vm::setAutoEmbedLyrics,
