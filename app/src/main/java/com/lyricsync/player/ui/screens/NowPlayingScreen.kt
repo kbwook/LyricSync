@@ -1,0 +1,569 @@
+package com.lyricsync.player.ui.screens
+
+import android.graphics.drawable.BitmapDrawable
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Equalizer
+import androidx.compose.material.icons.filled.Lyrics
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.palette.graphics.Palette
+import coil.ImageLoader
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.request.SuccessResult
+import com.lyricsync.player.data.model.LyricsCandidate
+import com.lyricsync.player.data.model.RepeatMode
+import com.lyricsync.player.ui.LyricSyncUiState
+import com.lyricsync.player.ui.theme.DeepBg
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NowPlayingScreen(
+    state: LyricSyncUiState,
+    onBack: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onSkipNext: () -> Unit,
+    onSkipPrev: () -> Unit,
+    onSeekTo: (Long) -> Unit,
+    onToggleShuffle: () -> Unit,
+    onCycleRepeat: () -> Unit,
+    onToggleAbRepeat: () -> Unit,
+    onSetSpeedAndPitch: (Float, Float) -> Unit,
+    onStartSleepTimer: (Int) -> Unit,
+    onSetSleepStopAfterCurrent: () -> Unit,
+    onCancelSleepTimer: () -> Unit,
+    onSetShakeToSkip: (Boolean) -> Unit,
+    onSetShakeSensitivity: (Float) -> Unit,
+    onOpenEqualizer: () -> Unit,
+    onOpenAutoTag: () -> Unit,
+    onSearchLyrics: (String?, String?) -> Unit,
+    onSelectLyricsCandidate: (LyricsCandidate) -> Unit,
+    onImportLocalLyrics: () -> Unit,
+    onSaveEditedLyrics: (String) -> Unit,
+    onAdjustLyricsOffset: (Long) -> Unit,
+    onEmbedLyricsToTag: () -> Unit,
+    onResetLyrics: () -> Unit,
+    onAdjustLyricsFontSize: (Float) -> Unit
+) {
+    val context = LocalContext.current
+    val track = state.currentTrack
+    var showLyricsMode by remember { mutableStateOf(true) }
+    var showLyricsSearchDialog by remember { mutableStateOf(false) }
+    var showLyricsEditDialog by remember { mutableStateOf(false) }
+    var showSpeedPitchDialog by remember { mutableStateOf(false) }
+    var showSleepTimerDialog by remember { mutableStateOf(false) }
+
+    // 앨범아트 기반 동적 배경 색상 추출 (Palette API)
+    var extractedColor by remember { mutableStateOf(Color(0xFF1F1A38)) }
+    LaunchedEffect(track?.albumArtUri) {
+        val uri = track?.albumArtUri
+        if (uri == null) {
+            extractedColor = Color(0xFF1F1A38)
+            return@LaunchedEffect
+        }
+        val colorInt = withContext(Dispatchers.IO) {
+            try {
+                val loader = ImageLoader(context)
+                val req = ImageRequest.Builder(context)
+                    .data(uri)
+                    .allowHardware(false)
+                    .size(200)
+                    .build()
+                val result = loader.execute(req)
+                val bitmap = (result as? SuccessResult)?.drawable?.let { (it as? BitmapDrawable)?.bitmap }
+                if (bitmap != null) {
+                    val palette = Palette.from(bitmap).generate()
+                    palette.getDarkVibrantColor(
+                        palette.getDarkMutedColor(
+                            palette.getDominantColor(0xFF1F1A38.toInt())
+                        )
+                    )
+                } else null
+            } catch (_: Exception) {
+                null
+            }
+        }
+        extractedColor = if (colorInt != null) Color(colorInt) else Color(0xFF1F1A38)
+    }
+
+    val animatedTopColor by animateColorAsState(targetValue = extractedColor, label = "albumBg")
+    val bgBrush = Brush.verticalGradient(
+        colors = listOf(animatedTopColor.copy(alpha = 0.65f), DeepBg, DeepBg)
+    )
+
+    Scaffold(
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
+        modifier = Modifier.background(bgBrush),
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                title = {
+                    Column {
+                        Text(
+                            text = track?.title ?: "재생 중인 곡 없음",
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (track != null) {
+                            Text(
+                                text = "${track.artist} · ${track.formatLabel}".trim(' ', '·'),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "뒤로")
+                    }
+                },
+                actions = {
+                    if (track != null) {
+                        IconButton(onClick = onOpenAutoTag) {
+                            Icon(
+                                Icons.Default.AutoFixHigh,
+                                contentDescription = "스마트 태그 보완",
+                                tint = if (track.hasMissingBasicTags) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                    IconButton(onClick = { showLyricsMode = !showLyricsMode }) {
+                        Icon(
+                            Icons.Default.Lyrics,
+                            contentDescription = "가사 전환",
+                            tint = if (showLyricsMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    IconButton(onClick = onOpenEqualizer) {
+                        Icon(
+                            Icons.Default.Equalizer,
+                            contentDescription = "이퀄라이저",
+                            tint = if (state.dspSettings.enabled) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        if (track == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("라이브러리에서 재생할 곡을 선택해주세요.")
+            }
+            return@Scaffold
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        ) {
+            // 중앙 영역: DDMusic 싱크 가사 뷰 OR 제스처 지원 앨범아트 뷰
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                if (showLyricsMode) {
+                    LyricsPanel(
+                        track = track,
+                        lyrics = state.lyrics,
+                        isLoading = state.isLoadingLyrics,
+                        positionMs = state.positionMs,
+                        fontSizeSp = state.lyricsFontSizeSp,
+                        onSeekTo = onSeekTo,
+                        onOpenSearch = {
+                            showLyricsSearchDialog = true
+                            if (state.lyricsCandidates.isEmpty()) {
+                                onSearchLyrics(null, null)
+                            }
+                        },
+                        onImportLocal = onImportLocalLyrics,
+                        onOpenEditor = { showLyricsEditDialog = true },
+                        onAdjustOffset = onAdjustLyricsOffset,
+                        onEmbedToTag = onEmbedLyricsToTag,
+                        onResetLyrics = onResetLyrics,
+                        onAdjustFontSize = onAdjustLyricsFontSize
+                    )
+                } else {
+                    var dragTotal by remember { mutableFloatStateOf(0f) }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(track.id) {
+                                detectTapGestures(
+                                    onDoubleTap = { onTogglePlayPause() }
+                                )
+                            }
+                            .pointerInput(track.id) {
+                                detectHorizontalDragGestures(
+                                    onDragStart = { dragTotal = 0f },
+                                    onHorizontalDrag = { _, dragAmount -> dragTotal += dragAmount },
+                                    onDragEnd = {
+                                        if (dragTotal < -120f) onSkipNext()
+                                        else if (dragTotal > 120f) onSkipPrev()
+                                    }
+                                )
+                            },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.76f)
+                                .aspectRatio(1f)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (track.albumArtUri != null) {
+                                AsyncImage(
+                                    model = track.albumArtUri,
+                                    contentDescription = track.album,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Icon(
+                                    Icons.Default.MusicNote,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(96.dp),
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            text = track.title,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${track.artist} · ${track.album}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        AudioVisualizerView(
+                            isPlaying = state.isPlaying,
+                            modifier = Modifier.padding(horizontal = 8.dp)
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "더블 탭: 재생/정지 · 좌우 스와이프: 곡 전환",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                        )
+                    }
+                }
+            }
+
+            // jetAudio+ 퀵 컨트롤 칩 (속도/피치/흔들기, A-B 반복, 슬립 타이머, EQ)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+            ) {
+                AssistChip(
+                    onClick = { showSpeedPitchDialog = true },
+                    leadingIcon = { Icon(Icons.Default.Speed, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = { Text("%.2fx".format(state.playbackSpeed), style = MaterialTheme.typography.labelSmall) }
+                )
+                AssistChip(
+                    onClick = onToggleAbRepeat,
+                    label = {
+                        val abLabel = when {
+                            state.abRepeat.isActive -> "A-B ON"
+                            state.abRepeat.pointAMs != null -> "A 설정"
+                            else -> "A-B"
+                        }
+                        Text(abLabel, style = MaterialTheme.typography.labelSmall)
+                    }
+                )
+                AssistChip(
+                    onClick = { showSleepTimerDialog = true },
+                    leadingIcon = { Icon(Icons.Default.Bedtime, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = {
+                        val label = when {
+                            state.sleepTimer.stopAfterCurrentTrack -> "곡 종료 후"
+                            state.sleepTimer.remainingSeconds > 0L -> formatDuration(state.sleepTimer.remainingSeconds * 1000L)
+                            else -> "타이머"
+                        }
+                        Text(label, style = MaterialTheme.typography.labelSmall)
+                    }
+                )
+                AssistChip(
+                    onClick = onOpenEqualizer,
+                    label = {
+                        Text(
+                            if (state.dspSettings.enabled) state.dspSettings.presetName else "EQ",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                )
+            }
+
+            // 시크바 & 시간 표시
+            val duration = state.durationMs.coerceAtLeast(1L)
+            Slider(
+                value = state.positionMs.coerceIn(0L, duration).toFloat(),
+                onValueChange = { onSeekTo(it.toLong()) },
+                valueRange = 0f..duration.toFloat(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(formatDuration(state.positionMs), style = MaterialTheme.typography.labelSmall)
+                Text(formatDuration(state.durationMs), style = MaterialTheme.typography.labelSmall)
+            }
+
+            // 메인 재생 컨트롤
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onToggleShuffle) {
+                    Icon(
+                        Icons.Default.Shuffle,
+                        contentDescription = "셔플",
+                        tint = if (state.shuffleEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = onSkipPrev) {
+                    Icon(Icons.Default.SkipPrevious, contentDescription = "이전 곡", modifier = Modifier.size(34.dp))
+                }
+                FilledIconButton(
+                    onClick = onTogglePlayPause,
+                    shape = CircleShape,
+                    modifier = Modifier.size(64.dp)
+                ) {
+                    Icon(
+                        if (state.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = "재생/일시정지",
+                        modifier = Modifier.size(36.dp)
+                    )
+                }
+                IconButton(onClick = onSkipNext) {
+                    Icon(Icons.Default.SkipNext, contentDescription = "다음 곡", modifier = Modifier.size(34.dp))
+                }
+                IconButton(onClick = onCycleRepeat) {
+                    val icon = if (state.repeatMode == RepeatMode.ONE) Icons.Default.RepeatOne else Icons.Default.Repeat
+                    val tint = when (state.repeatMode) {
+                        RepeatMode.OFF -> MaterialTheme.colorScheme.onSurfaceVariant
+                        RepeatMode.STOP_AFTER_CURRENT -> MaterialTheme.colorScheme.tertiary
+                        else -> MaterialTheme.colorScheme.primary
+                    }
+                    Icon(icon, contentDescription = "반복 모드", tint = tint)
+                }
+            }
+        }
+    }
+
+    if (showLyricsSearchDialog && track != null) {
+        LyricsSearchDialog(
+            track = track,
+            candidates = state.lyricsCandidates,
+            isSearching = state.isSearchingLyrics,
+            onSearch = { t, a -> onSearchLyrics(t, a) },
+            onSelectCandidate = onSelectLyricsCandidate,
+            onDismiss = { showLyricsSearchDialog = false }
+        )
+    }
+
+    if (showLyricsEditDialog && track != null) {
+        LyricsEditDialog(
+            initialText = state.lyrics.rawText,
+            onSave = onSaveEditedLyrics,
+            onDismiss = { showLyricsEditDialog = false }
+        )
+    }
+
+    if (showSpeedPitchDialog) {
+        var speed by remember(state.playbackSpeed) { mutableStateOf(state.playbackSpeed) }
+        var pitch by remember(state.playbackPitch) { mutableStateOf(state.playbackPitch) }
+        AlertDialog(
+            onDismissRequest = { showSpeedPitchDialog = false },
+            title = { Text("재생 속도 · 피치 · 흔들기 제어") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("속도: %.2fx".format(speed))
+                    Slider(
+                        value = speed,
+                        onValueChange = {
+                            speed = it
+                            onSetSpeedAndPitch(speed, pitch)
+                        },
+                        valueRange = 0.5f..2.0f
+                    )
+                    Text("피치(음높이): %.2fx".format(pitch))
+                    Slider(
+                        value = pitch,
+                        onValueChange = {
+                            pitch = it
+                            onSetSpeedAndPitch(speed, pitch)
+                        },
+                        valueRange = 0.5f..2.0f
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("흔들어서 다음 곡 넘김", style = MaterialTheme.typography.bodyMedium)
+                        Switch(checked = state.shakeToSkipEnabled, onCheckedChange = onSetShakeToSkip)
+                    }
+                    if (state.shakeToSkipEnabled) {
+                        Text("흔들기 감도: ${(state.shakeSensitivity * 100).toInt()}%", style = MaterialTheme.typography.labelSmall)
+                        Slider(
+                            value = state.shakeSensitivity,
+                            onValueChange = onSetShakeSensitivity,
+                            valueRange = 0f..1f
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSpeedPitchDialog = false }) { Text("닫기") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    speed = 1.0f
+                    pitch = 1.0f
+                    onSetSpeedAndPitch(1.0f, 1.0f)
+                }) { Text("속도/피치 초기화") }
+            }
+        )
+    }
+
+    if (showSleepTimerDialog) {
+        AlertDialog(
+            onDismissRequest = { showSleepTimerDialog = false },
+            title = { Text("슬립 타이머") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(15, 30, 45, 60).forEach { min ->
+                        OutlinedButton(
+                            onClick = {
+                                onStartSleepTimer(min)
+                                showSleepTimerDialog = false
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("${min}분 후 재생 정지")
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            onSetSleepStopAfterCurrent()
+                            showSleepTimerDialog = false
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("현재 곡이 끝나면 정지")
+                    }
+                    if (state.sleepTimer.isActive) {
+                        TextButton(
+                            onClick = {
+                                onCancelSleepTimer()
+                                showSleepTimerDialog = false
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("타이머 해제", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSleepTimerDialog = false }) { Text("닫기") }
+            }
+        )
+    }
+}
+
+fun formatDuration(ms: Long): String {
+    val totalSec = (ms / 1000L).coerceAtLeast(0L)
+    val min = totalSec / 60L
+    val sec = totalSec % 60L
+    return "%d:%02d".format(min, sec)
+}
