@@ -40,8 +40,10 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.VisibilityOff
+import com.lyricsync.player.data.FolderTreeHelper
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -94,6 +96,8 @@ fun LibraryScreen(
     onExcludeFolder: (String) -> Unit,
     onRestoreExcludedFolder: (String) -> Unit,
     onToggleAutoExcludeRecordings: (Boolean) -> Unit,
+    onToggleAutoEmbedLyrics: (Boolean) -> Unit,
+    onToggleFlatFolderView: (Boolean) -> Unit,
     onRefreshLibrary: () -> Unit,
     onPlayTracks: (List<AudioTrack>, Int) -> Unit,
     onOpenNowPlaying: () -> Unit,
@@ -113,6 +117,7 @@ fun LibraryScreen(
     onOpenNetwork: () -> Unit
 ) {
     var showToolsMenu by remember { mutableStateOf(false) }
+    var showSettingsDialog by remember { mutableStateOf(false) }
     var showTagManagementDialog by remember { mutableStateOf(false) }
     var showExcludedFoldersDialog by remember { mutableStateOf(false) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
@@ -195,6 +200,14 @@ fun LibraryScreen(
                                 expanded = showToolsMenu,
                                 onDismissRequest = { showToolsMenu = false }
                             ) {
+                                DropdownMenuItem(
+                                    leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                                    text = { Text("환경 설정 (자동 임베딩 · 폴더 보기)") },
+                                    onClick = {
+                                        showToolsMenu = false
+                                        showSettingsDialog = true
+                                    }
+                                )
                                 DropdownMenuItem(
                                     leadingIcon = { Icon(Icons.Default.AutoFixHigh, contentDescription = null) },
                                     text = {
@@ -451,40 +464,93 @@ fun LibraryScreen(
                     }
 
                     1 -> {
-                        // 폴더 탭 (선택한 폴더 상태 유지 + 폴더 숨김 + 폴더 전체 재생목록 추가)
-                        val folderMap = remember(filteredTracks) {
-                            filteredTracks.groupBy { it.folderPath.ifBlank { "Root" } }
-                        }
-                        val activeFolder = state.selectedFolderPath
-                        if (activeFolder == null || activeFolder !in folderMap) {
-                            val entries = folderMap.entries.sortedBy { it.key }
-                            LazyColumn(modifier = Modifier.fillMaxSize()) {
-                                items(entries, key = { it.key }) { (folderPath, list) ->
-                                    val folderName = list.firstOrNull()?.folderName ?: folderPath
-                                    GroupRowWithActions(
-                                        icon = Icons.Default.Folder,
-                                        title = folderName,
-                                        subtitle = "${list.size}곡 · $folderPath",
-                                        onClick = { onSelectFolder(folderPath) },
-                                        onAddGroupToPlaylist = { pendingTrackIdsForPlaylist = list.map { it.id } },
-                                        onExcludeFolder = { onExcludeFolder(folderPath) }
+                        // 폴더 탭: 기본 계층형(Hierarchy) 트리 vs 옵션 전체 폴더 풀어서 보기(Flat)
+                        if (state.flatFolderView) {
+                            val folderMap = remember(filteredTracks) {
+                                filteredTracks.groupBy { it.folderPath.ifBlank { "Root" } }
+                            }
+                            val activeFolder = state.selectedFolderPath
+                            if (activeFolder == null || activeFolder !in folderMap) {
+                                val entries = folderMap.entries.sortedBy { it.key }
+                                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                                    items(entries, key = { it.key }) { (folderPath, list) ->
+                                        val folderName = list.firstOrNull()?.folderName ?: folderPath
+                                        GroupRowWithActions(
+                                            icon = Icons.Default.Folder,
+                                            title = folderName,
+                                            subtitle = "${list.size}곡 · $folderPath",
+                                            onClick = { onSelectFolder(folderPath) },
+                                            onAddGroupToPlaylist = { pendingTrackIdsForPlaylist = list.map { it.id } },
+                                            onExcludeFolder = { onExcludeFolder(folderPath) }
+                                        )
+                                    }
+                                }
+                            } else {
+                                val folderTracks = folderMap[activeFolder].orEmpty()
+                                Column(Modifier.fillMaxSize()) {
+                                    SubListHeader(
+                                        title = folderTracks.firstOrNull()?.folderName.orEmpty(),
+                                        count = folderTracks.size,
+                                        onBack = {
+                                            onSelectFolder(null)
+                                            exitSelectionMode()
+                                        },
+                                        onAddAllToPlaylist = { pendingTrackIdsForPlaylist = folderTracks.map { it.id } }
                                     )
+                                    LazyColumn(Modifier.fillMaxSize()) {
+                                        itemsIndexed(folderTracks, key = { _, t -> t.id }) { idx, track ->
+                                            TrackRow(
+                                                track = track,
+                                                isCurrent = track.id == state.currentTrack?.id,
+                                                selectionMode = selectionMode,
+                                                isSelected = track.id in selectedTrackIds,
+                                                onClick = {
+                                                    if (selectionMode) toggleTrackSelection(track.id)
+                                                    else onPlayTracks(folderTracks, idx)
+                                                },
+                                                onLongClick = {
+                                                    selectionMode = true
+                                                    if (track.id !in selectedTrackIds) selectedTrackIds.add(track.id)
+                                                }
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         } else {
-                            val folderTracks = folderMap[activeFolder].orEmpty()
+                            // 기본값: 계층형(Hierarchy) 폴더 트리 탐색
+                            val level = remember(filteredTracks, state.selectedFolderPath) {
+                                FolderTreeHelper.getHierarchyLevel(filteredTracks, state.selectedFolderPath)
+                            }
                             Column(Modifier.fillMaxSize()) {
-                                SubListHeader(
-                                    title = folderTracks.firstOrNull()?.folderName.orEmpty(),
-                                    count = folderTracks.size,
-                                    onBack = {
-                                        onSelectFolder(null)
-                                        exitSelectionMode()
-                                    },
-                                    onAddAllToPlaylist = { pendingTrackIdsForPlaylist = folderTracks.map { it.id } }
-                                )
+                                if (level.canGoUp) {
+                                    val parent = FolderTreeHelper.parentPath(level.currentPath, level.rootPath)
+                                    val currentFolderName = level.currentPath.substringAfterLast('/').ifBlank { level.currentPath }
+                                    val allInSubtree = remember(level) {
+                                        level.directTracks + level.childFolders.flatMap { it.tracks }
+                                    }
+                                    SubListHeader(
+                                        title = currentFolderName,
+                                        count = allInSubtree.size,
+                                        onBack = {
+                                            onSelectFolder(parent)
+                                            exitSelectionMode()
+                                        },
+                                        onAddAllToPlaylist = { pendingTrackIdsForPlaylist = allInSubtree.map { it.id } }
+                                    )
+                                }
                                 LazyColumn(Modifier.fillMaxSize()) {
-                                    itemsIndexed(folderTracks, key = { _, t -> t.id }) { idx, track ->
+                                    items(level.childFolders, key = { "dir:${it.fullPath}" }) { node ->
+                                        GroupRowWithActions(
+                                            icon = Icons.Default.Folder,
+                                            title = node.name,
+                                            subtitle = "${node.totalTrackCount}곡",
+                                            onClick = { onSelectFolder(node.fullPath) },
+                                            onAddGroupToPlaylist = { pendingTrackIdsForPlaylist = node.tracks.map { it.id } },
+                                            onExcludeFolder = { onExcludeFolder(node.fullPath) }
+                                        )
+                                    }
+                                    itemsIndexed(level.directTracks, key = { _, t -> "trk:${t.id}" }) { idx, track ->
                                         TrackRow(
                                             track = track,
                                             isCurrent = track.id == state.currentTrack?.id,
@@ -492,7 +558,7 @@ fun LibraryScreen(
                                             isSelected = track.id in selectedTrackIds,
                                             onClick = {
                                                 if (selectionMode) toggleTrackSelection(track.id)
-                                                else onPlayTracks(folderTracks, idx)
+                                                else onPlayTracks(level.directTracks, idx)
                                             },
                                             onLongClick = {
                                                 selectionMode = true
@@ -616,6 +682,18 @@ fun LibraryScreen(
     }
 
     // ==================== 다이얼로그 모음 ====================
+
+    if (showSettingsDialog) {
+        AppSettingsDialog(
+            autoEmbedLyrics = state.autoEmbedLyrics,
+            flatFolderView = state.flatFolderView,
+            autoExcludeRecordings = state.autoExcludeRecordings,
+            onToggleAutoEmbedLyrics = onToggleAutoEmbedLyrics,
+            onToggleFlatFolderView = onToggleFlatFolderView,
+            onToggleAutoExcludeRecordings = onToggleAutoExcludeRecordings,
+            onDismiss = { showSettingsDialog = false }
+        )
+    }
 
     if (showTagManagementDialog) {
         TagManagementDialog(

@@ -68,9 +68,11 @@ data class LyricSyncUiState(
     val selectedArtistName: String? = null,
     val selectedPlaylistId: Long? = null,
 
-    // 폴더 제외 및 음성녹음 자동 제외 설정
+    // 폴더 제외 및 음성녹음 자동 제외 / 가사 자동 임베딩 / 폴더 보기 옵션
     val excludedFolders: Set<String> = emptySet(),
     val autoExcludeRecordings: Boolean = true,
+    val autoEmbedLyrics: Boolean = true,
+    val flatFolderView: Boolean = false,
 
     val currentTrack: AudioTrack? = null,
     val queue: List<AudioTrack> = emptyList(),
@@ -160,7 +162,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update {
             it.copy(
                 excludedFolders = container.libraryPreferences.getExcludedFolders(),
-                autoExcludeRecordings = container.libraryPreferences.isAutoExcludeRecordings()
+                autoExcludeRecordings = container.libraryPreferences.isAutoExcludeRecordings(),
+                autoEmbedLyrics = container.libraryPreferences.isAutoEmbedLyrics(),
+                flatFolderView = container.libraryPreferences.isFlatFolderView()
             )
         }
         initOutputDeviceProfiles()
@@ -341,7 +345,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val excluded = _uiState.value.excludedFolders
         val excludeRec = _uiState.value.autoExcludeRecordings
         val filtered = allRawTracks.filter { track ->
-            val inExcludedFolder = track.folderPath.isNotBlank() && track.folderPath in excluded
+            val trackDir = track.folderPath.replace('\\', '/').trimEnd('/')
+            val inExcludedFolder = trackDir.isNotBlank() && excluded.any { ex ->
+                val normEx = ex.replace('\\', '/').trimEnd('/')
+                trackDir == normEx || trackDir.startsWith("$normEx/")
+            }
             val isRecording = excludeRec && MediaLibraryRepository.isVoiceRecordingPath(track.folderPath)
             !inExcludedFolder && !isRecording
         }
@@ -403,6 +411,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         container.libraryPreferences.setAutoExcludeRecordings(enabled)
         _uiState.update { it.copy(autoExcludeRecordings = enabled) }
         applyLibraryFilters()
+    }
+
+    fun setAutoEmbedLyrics(enabled: Boolean) {
+        container.libraryPreferences.setAutoEmbedLyrics(enabled)
+        _uiState.update { it.copy(autoEmbedLyrics = enabled) }
+    }
+
+    fun setFlatFolderView(enabled: Boolean) {
+        container.libraryPreferences.setFlatFolderView(enabled)
+        _uiState.update { it.copy(flatFolderView = enabled, selectedFolderPath = null) }
     }
 
     fun updateSearchQuery(query: String) {
@@ -563,8 +581,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     isLoadingLyrics = false
                 )
             }
-            if (result.wasAutoFetchedOnline && !result.document.isEmpty) {
-                embedLyricsToAudioTag(track, result.document.rawText, 0L, silentPermissionPrompt = true)
+            if (result.wasAutoFetchedOnline && !result.document.isEmpty && _uiState.value.autoEmbedLyrics) {
+                embedLyricsToAudioTag(track, result.document.rawText, 0L, silentPermissionPrompt = false)
             }
         }
     }
@@ -592,7 +610,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (raw.isBlank()) return
         val parsed = LrcParser.parse(raw, LyricsSource.ONLINE_LRCLIB, 0L)
         _uiState.update { it.copy(lyrics = parsed) }
-        embedLyricsToAudioTag(track, raw, 0L)
+        if (_uiState.value.autoEmbedLyrics) {
+            embedLyricsToAudioTag(track, raw, 0L)
+        } else {
+            viewModelScope.launch {
+                container.lyricsRepository.saveOffsetOnly(track.id, raw, parsed.isSynced, 0L)
+                showMessage("가사를 적용했습니다.")
+            }
+        }
     }
 
     fun saveEditedLyrics(rawLyrics: String) {
@@ -624,6 +649,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(lyrics = currentDoc.copy(offsetMs = nextOffset)) }
         viewModelScope.launch {
             container.lyricsRepository.saveOffsetOnly(track.id, currentDoc.rawText, true, nextOffset)
+        }
+    }
+
+    fun resetLyricsOffset() {
+        val track = _uiState.value.currentTrack ?: return
+        val currentDoc = _uiState.value.lyrics
+        if (!currentDoc.isSynced) return
+        _uiState.update { it.copy(lyrics = currentDoc.copy(offsetMs = 0L)) }
+        viewModelScope.launch {
+            container.lyricsRepository.saveOffsetOnly(track.id, currentDoc.rawText, true, 0L)
         }
     }
 

@@ -23,7 +23,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Equalizer
+import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
@@ -31,10 +34,12 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
@@ -107,15 +112,18 @@ fun NowPlayingScreen(
     onImportLocalLyrics: () -> Unit,
     onSaveEditedLyrics: (String) -> Unit,
     onAdjustLyricsOffset: (Long) -> Unit,
+    onResetLyricsOffset: () -> Unit,
     onEmbedLyricsToTag: () -> Unit,
     onResetLyrics: () -> Unit,
-    onAdjustLyricsFontSize: (Float) -> Unit
+    onAdjustLyricsFontSize: (Float) -> Unit,
+    onApplyEqPreset: (String) -> Unit
 ) {
     val context = LocalContext.current
     val track = state.currentTrack
     var showLyricsMode by remember { mutableStateOf(true) }
     var showLyricsSearchDialog by remember { mutableStateOf(false) }
     var showLyricsEditDialog by remember { mutableStateOf(false) }
+    var showLyricsSyncDialog by remember { mutableStateOf(false) }
     var showSpeedPitchDialog by remember { mutableStateOf(false) }
     var showSleepTimerDialog by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
@@ -214,6 +222,51 @@ fun NowPlayingScreen(
                                 onDismissRequest = { showMoreMenu = false }
                             ) {
                                 DropdownMenuItem(
+                                    leadingIcon = { Icon(Icons.Default.Sync, contentDescription = null) },
+                                    text = { Text("가사 싱크 · 글꼴 조절") },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        showLyricsSyncDialog = true
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                                    text = { Text("온라인 가사 검색 / 버전 선택") },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        showLyricsSearchDialog = true
+                                        if (state.lyricsCandidates.isEmpty()) {
+                                            onSearchLyrics(null, null)
+                                        }
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    leadingIcon = { Icon(Icons.Default.FileOpen, contentDescription = null) },
+                                    text = { Text("로컬 가사 파일(.lrc/.txt) 가져오기") },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        onImportLocalLyrics()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                                    text = { Text("가사 수동 입력 / 편집") },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        showLyricsEditDialog = true
+                                    }
+                                )
+                                if (!state.lyrics.isEmpty) {
+                                    DropdownMenuItem(
+                                        leadingIcon = { Icon(Icons.Default.DeleteOutline, contentDescription = null) },
+                                        text = { Text("가사 초기화") },
+                                        onClick = {
+                                            showMoreMenu = false
+                                            onResetLyrics()
+                                        }
+                                    )
+                                }
+                                DropdownMenuItem(
                                     leadingIcon = { Icon(Icons.Default.AutoFixHigh, contentDescription = null) },
                                     text = { Text("스마트 태그 자동 보완") },
                                     onClick = {
@@ -258,21 +311,13 @@ fun NowPlayingScreen(
                         track = track,
                         lyrics = state.lyrics,
                         isLoading = state.isLoadingLyrics,
+                        isPlaying = state.isPlaying,
                         positionMs = state.positionMs,
                         fontSizeSp = state.lyricsFontSizeSp,
+                        dspSettings = state.dspSettings,
                         onSeekTo = onSeekTo,
-                        onOpenSearch = {
-                            showLyricsSearchDialog = true
-                            if (state.lyricsCandidates.isEmpty()) {
-                                onSearchLyrics(null, null)
-                            }
-                        },
-                        onImportLocal = onImportLocalLyrics,
-                        onOpenEditor = { showLyricsEditDialog = true },
-                        onAdjustOffset = onAdjustLyricsOffset,
-                        onEmbedToTag = onEmbedLyricsToTag,
-                        onResetLyrics = onResetLyrics,
-                        onAdjustFontSize = onAdjustLyricsFontSize
+                        onApplyEqPreset = onApplyEqPreset,
+                        onOpenEqualizer = onOpenEqualizer
                     )
                 } else {
                     var dragTotal by remember { mutableFloatStateOf(0f) }
@@ -472,6 +517,19 @@ fun NowPlayingScreen(
             initialText = state.lyrics.rawText,
             onSave = onSaveEditedLyrics,
             onDismiss = { showLyricsEditDialog = false }
+        )
+    }
+
+    if (showLyricsSyncDialog && track != null) {
+        LyricsSyncDialog(
+            offsetMs = state.lyrics.offsetMs,
+            isSynced = state.lyrics.isSynced,
+            fontSizeSp = state.lyricsFontSizeSp,
+            onAdjustOffset = onAdjustLyricsOffset,
+            onResetOffset = onResetLyricsOffset,
+            onSaveOffsetToTag = onEmbedLyricsToTag,
+            onAdjustFontSize = onAdjustLyricsFontSize,
+            onDismiss = { showLyricsSyncDialog = false }
         )
     }
 

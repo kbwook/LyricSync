@@ -183,6 +183,8 @@ private fun LyricSyncRoot(vm: PlayerViewModel = viewModel()) {
                 onExcludeFolder = vm::excludeFolder,
                 onRestoreExcludedFolder = vm::restoreExcludedFolder,
                 onToggleAutoExcludeRecordings = vm::setAutoExcludeRecordings,
+                onToggleAutoEmbedLyrics = vm::setAutoEmbedLyrics,
+                onToggleFlatFolderView = vm::setFlatFolderView,
                 onRefreshLibrary = vm::loadLibrary,
                 onPlayTracks = { list, index ->
                     vm.playTrackList(list, index)
@@ -233,9 +235,11 @@ private fun LyricSyncRoot(vm: PlayerViewModel = viewModel()) {
                 onImportLocalLyrics = { localLrcPicker.launch(arrayOf("text/*", "application/octet-stream")) },
                 onSaveEditedLyrics = vm::saveEditedLyrics,
                 onAdjustLyricsOffset = vm::adjustLyricsOffset,
+                onResetLyricsOffset = vm::resetLyricsOffset,
                 onEmbedLyricsToTag = vm::bakeOffsetAndEmbedLyrics,
                 onResetLyrics = vm::resetLyrics,
-                onAdjustLyricsFontSize = vm::adjustLyricsFontSize
+                onAdjustLyricsFontSize = vm::adjustLyricsFontSize,
+                onApplyEqPreset = vm::applyEqPreset
             )
         }
 

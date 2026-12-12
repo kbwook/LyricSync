@@ -47,6 +47,83 @@ import com.lyricsync.player.data.model.AudioTrack
 import com.lyricsync.player.data.model.UserPlaylist
 
 /**
+ * 앱 환경 설정 다이얼로그 (가사 자동 태그 임베딩, 폴더 보기 방식, 음성녹음 자동 제외).
+ */
+@Composable
+fun AppSettingsDialog(
+    autoEmbedLyrics: Boolean,
+    flatFolderView: Boolean,
+    autoExcludeRecordings: Boolean,
+    onToggleAutoEmbedLyrics: (Boolean) -> Unit,
+    onToggleFlatFolderView: (Boolean) -> Unit,
+    onToggleAutoExcludeRecordings: (Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("환경 설정") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("가사 자동 태그 임베딩", fontWeight = FontWeight.Medium)
+                        Text(
+                            "온라인/로컬에서 찾은 가사를 오디오 파일 태그에 자동으로 저장합니다.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = autoEmbedLyrics, onCheckedChange = onToggleAutoEmbedLyrics)
+                }
+
+                HorizontalDivider()
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("전체 폴더 풀어서 보기", fontWeight = FontWeight.Medium)
+                        Text(
+                            "끄면 계층형(트리) 폴더 구조로 탐색하고, 켜면 모든 음원 폴더를 한 목록으로 표시합니다.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = flatFolderView, onCheckedChange = onToggleFlatFolderView)
+                }
+
+                HorizontalDivider()
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("음성녹음/통화녹음 폴더 자동 제외", fontWeight = FontWeight.Medium)
+                        Text(
+                            "Recordings, Call, 음성녹음 폴더를 라이브러리에서 숨깁니다.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = autoExcludeRecordings, onCheckedChange = onToggleAutoExcludeRecordings)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("닫기") }
+        }
+    )
+}
+
+/**
  * 특수 기능 메뉴: 태그 누락 곡 관리 & 일괄 스마트 태그·가사 임베딩 다이얼로그.
  */
 @Composable

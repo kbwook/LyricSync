@@ -3,7 +3,7 @@ package com.lyricsync.player.data
 import android.content.Context
 
 /**
- * 제외된 폴더 목록 및 음성녹음 자동 제외 옵션을 영속 저장하는 설정 저장소.
+ * 앱 전역 라이브러리 및 가사 동작 옵션을 영속 저장하는 설정 저장소.
  */
 class LibraryPreferences(context: Context) {
 
@@ -12,6 +12,8 @@ class LibraryPreferences(context: Context) {
     companion object {
         private const val KEY_EXCLUDED_FOLDERS = "excluded_folders"
         private const val KEY_AUTO_EXCLUDE_RECORDINGS = "auto_exclude_recordings"
+        private const val KEY_AUTO_EMBED_LYRICS = "auto_embed_lyrics"
+        private const val KEY_FLAT_FOLDER_VIEW = "flat_folder_view"
     }
 
     fun getExcludedFolders(): Set<String> {
@@ -34,5 +36,23 @@ class LibraryPreferences(context: Context) {
 
     fun setAutoExcludeRecordings(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_AUTO_EXCLUDE_RECORDINGS, enabled).apply()
+    }
+
+    /** 가사를 찾았을 때 오디오 파일 태그로 자동 임베딩할지 여부 (기본값: true) */
+    fun isAutoEmbedLyrics(): Boolean {
+        return prefs.getBoolean(KEY_AUTO_EMBED_LYRICS, true)
+    }
+
+    fun setAutoEmbedLyrics(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_EMBED_LYRICS, enabled).apply()
+    }
+
+    /** 폴더 탭을 전체 폴더 풀어서 보기(평면)로 표시할지 여부 (기본값: false = 계층형 트리) */
+    fun isFlatFolderView(): Boolean {
+        return prefs.getBoolean(KEY_FLAT_FOLDER_VIEW, false)
+    }
+
+    fun setFlatFolderView(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_FLAT_FOLDER_VIEW, enabled).apply()
     }
 }

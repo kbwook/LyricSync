@@ -2,6 +2,7 @@ package com.lyricsync.player.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,22 +18,19 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.FileOpen
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.TextDecrease
-import androidx.compose.material.icons.filled.TextIncrease
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -56,27 +54,31 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.lyricsync.player.audio.DspAudioProcessor
 import com.lyricsync.player.data.model.AudioTrack
+import com.lyricsync.player.data.model.DspSettings
 import com.lyricsync.player.data.model.LyricsCandidate
 import com.lyricsync.player.data.model.LyricsDocument
-import com.lyricsync.player.data.model.LyricsSource
 import com.lyricsync.player.lyrics.LrcParser
 
+/**
+ * 깔끔한 전체 화면 싱크 가사 패널.
+ * - 상태 배지/문구 없이 가사에만 집중
+ * - 가사가 없는 경우 실시간 24밴드 스펙트럼 이퀄라이저 & 프리셋 뷰를 자동 표시
+ * - 검색/로컬 임포트/수동 입력/싱크 조정은 상단 더보기(⋮) 별도 메뉴에서 수행
+ */
 @Composable
 fun LyricsPanel(
     track: AudioTrack,
     lyrics: LyricsDocument,
     isLoading: Boolean,
+    isPlaying: Boolean,
     positionMs: Long,
     fontSizeSp: Float,
+    dspSettings: DspSettings,
     onSeekTo: (Long) -> Unit,
-    onOpenSearch: () -> Unit,
-    onImportLocal: () -> Unit,
-    onOpenEditor: () -> Unit,
-    onAdjustOffset: (Long) -> Unit,
-    onEmbedToTag: () -> Unit,
-    onResetLyrics: () -> Unit,
-    onAdjustFontSize: (Float) -> Unit,
+    onApplyEqPreset: (String) -> Unit,
+    onOpenEqualizer: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val activeIndex = remember(lyrics.lines, positionMs, lyrics.offsetMs) {
@@ -91,171 +93,201 @@ fun LyricsPanel(
         }
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
-        // 상단 가사 출처 & 빠른 도구 바
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            val sourceLabel = when (lyrics.source) {
-                LyricsSource.EMBEDDED_TAG -> "오디오 태그 임베딩됨"
-                LyricsSource.ONLINE_LRCLIB -> "LRCLIB 온라인"
-                LyricsSource.LOCAL_LRC_FILE -> "로컬 가사 파일"
-                LyricsSource.MANUAL_EDIT -> "수동 편집"
-                LyricsSource.CACHED_DB -> "앱 캐시"
-                LyricsSource.NONE -> "가사 없음"
-            }
-            Text(
-                text = if (lyrics.isSynced) "$sourceLabel · 싱크 가사" else sourceLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.secondary
-            )
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { onAdjustFontSize(-2f) }) {
-                    Icon(Icons.Default.TextDecrease, contentDescription = "글자 작게")
-                }
-                IconButton(onClick = { onAdjustFontSize(+2f) }) {
-                    Icon(Icons.Default.TextIncrease, contentDescription = "글자 크게")
-                }
-                if (!lyrics.isEmpty) {
-                    IconButton(onClick = onEmbedToTag) {
-                        Icon(
-                            Icons.Default.Save,
-                            contentDescription = "오디오 태그에 임베딩",
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    IconButton(onClick = onResetLyrics) {
-                        Icon(Icons.Default.DeleteOutline, contentDescription = "가사 초기화")
-                    }
+    Box(modifier = modifier.fillMaxSize()) {
+        when {
+            isLoading -> {
+                Column(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    CircularProgressIndicator()
+                    Spacer(Modifier.height(10.dp))
+                    Text("가사를 불러오는 중...", style = MaterialTheme.typography.bodySmall)
                 }
             }
-        }
 
-        // 가사 본문 영역
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-        ) {
-            when {
-                isLoading -> {
-                    Column(
-                        modifier = Modifier.align(Alignment.Center),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        CircularProgressIndicator()
-                        Spacer(Modifier.height(10.dp))
-                        Text("가사를 불러오는 중...", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-
-                lyrics.isEmpty -> {
-                    // DDMusic 스타일 가사 없음 3가지 폴백 UI
-                    Column(
+            lyrics.isEmpty -> {
+                // 가사가 없을 때는 이퀄라이저 시각화 화면을 기본 표시
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = track.title,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = track.artist,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(24.dp))
+                    AudioVisualizerView(
+                        isPlaying = isPlaying,
                         modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .fillMaxWidth()
+                            .height(180.dp)
+                    )
+                    Spacer(Modifier.height(18.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = "이 곡의 가사를 찾을 수 없습니다",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "${track.title} - ${track.artist}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Button(onClick = onOpenSearch, modifier = Modifier.fillMaxWidth(0.8f)) {
-                            Icon(Icons.Default.Search, contentDescription = null)
-                            Spacer(Modifier.padding(4.dp))
-                            Text("1. 온라인에서 가사 검색")
-                        }
-                        OutlinedButton(onClick = onImportLocal, modifier = Modifier.fillMaxWidth(0.8f)) {
-                            Icon(Icons.Default.FileOpen, contentDescription = null)
-                            Spacer(Modifier.padding(4.dp))
-                            Text("2. 로컬 .lrc / .txt 파일 가져오기")
-                        }
-                        OutlinedButton(onClick = onOpenEditor, modifier = Modifier.fillMaxWidth(0.8f)) {
-                            Icon(Icons.Default.Edit, contentDescription = null)
-                            Spacer(Modifier.padding(4.dp))
-                            Text("3. 가사 수동 입력")
-                        }
-                    }
-                }
-
-                else -> {
-                    LazyColumn(
-                        state = listState,
-                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 32.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        itemsIndexed(lyrics.lines) { index, line ->
-                            val isActive = lyrics.isSynced && index == activeIndex
-                            val textColor = when {
-                                isActive -> MaterialTheme.colorScheme.primary
-                                lyrics.isSynced -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
-                                else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f)
-                            }
-                            Text(
-                                text = line.text.ifBlank { "♪" },
-                                fontSize = if (isActive) (fontSizeSp + 2f).sp else fontSizeSp.sp,
-                                lineHeight = (fontSizeSp + 10f).sp,
-                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
-                                color = textColor,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(
-                                        if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                                        else Color.Transparent
-                                    )
-                                    .clickable(enabled = lyrics.isSynced && line.timestampMs >= 0L) {
-                                        onSeekTo((line.timestampMs - lyrics.offsetMs).coerceAtLeast(0L))
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                        DspAudioProcessor.PRESETS_10_BAND.keys.forEach { preset ->
+                            FilterChip(
+                                selected = dspSettings.enabled && dspSettings.presetName == preset,
+                                onClick = { onApplyEqPreset(preset) },
+                                label = { Text(preset, style = MaterialTheme.typography.labelSmall) }
                             )
                         }
                     }
+                    Spacer(Modifier.height(8.dp))
+                    TextButton(onClick = onOpenEqualizer) {
+                        Text("상세 이퀄라이저 & 음장 설정 열기")
+                    }
                 }
             }
-        }
 
-        // 하단 DDMusic 스타일 컨트롤러 (검색 / 로컬 / 편집 / 싱크 오프셋)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TextButton(onClick = onOpenSearch) { Text("온라인 검색", style = MaterialTheme.typography.labelMedium) }
-            TextButton(onClick = onImportLocal) { Text("로컬 파일", style = MaterialTheme.typography.labelMedium) }
-            TextButton(onClick = onOpenEditor) { Text("편집", style = MaterialTheme.typography.labelMedium) }
-            if (lyrics.isSynced) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { onAdjustOffset(-500L) }) { Text("-0.5s") }
-                    Text(
-                        text = "%+.1fs".format(lyrics.offsetMs / 1000f),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
-                    TextButton(onClick = { onAdjustOffset(+500L) }) { Text("+0.5s") }
+            else -> {
+                LazyColumn(
+                    state = listState,
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 32.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    itemsIndexed(lyrics.lines) { index, line ->
+                        val isActive = lyrics.isSynced && index == activeIndex
+                        val textColor = when {
+                            isActive -> MaterialTheme.colorScheme.primary
+                            lyrics.isSynced -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                            else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f)
+                        }
+                        Text(
+                            text = line.text.ifBlank { "♪" },
+                            fontSize = if (isActive) (fontSizeSp + 2f).sp else fontSizeSp.sp,
+                            lineHeight = (fontSizeSp + 10f).sp,
+                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+                            color = textColor,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(
+                                    if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                    else Color.Transparent
+                                )
+                                .clickable(enabled = lyrics.isSynced && line.timestampMs >= 0L) {
+                                    onSeekTo((line.timestampMs - lyrics.offsetMs).coerceAtLeast(0L))
+                                }
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+/**
+ * 별도 메뉴에서 여는 가사 싱크 오프셋 & 글꼴 크기 조절 다이얼로그.
+ */
+@Composable
+fun LyricsSyncDialog(
+    offsetMs: Long,
+    isSynced: Boolean,
+    fontSizeSp: Float,
+    onAdjustOffset: (Long) -> Unit,
+    onResetOffset: () -> Unit,
+    onSaveOffsetToTag: () -> Unit,
+    onAdjustFontSize: (Float) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("가사 싱크 · 글꼴 조절") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (isSynced) {
+                    Text(
+                        text = "현재 싱크 오프셋: %+.1f초".format(offsetMs / 1000f),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "가사가 노래보다 느리면 (+), 빠르면 (-)로 조정하세요.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        OutlinedButton(onClick = { onAdjustOffset(-1000L) }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(4.dp)) { Text("-1.0s") }
+                        OutlinedButton(onClick = { onAdjustOffset(-500L) }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(4.dp)) { Text("-0.5s") }
+                        OutlinedButton(onClick = { onAdjustOffset(-100L) }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(4.dp)) { Text("-0.1s") }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        OutlinedButton(onClick = { onAdjustOffset(+100L) }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(4.dp)) { Text("+0.1s") }
+                        OutlinedButton(onClick = { onAdjustOffset(+500L) }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(4.dp)) { Text("+0.5s") }
+                        OutlinedButton(onClick = { onAdjustOffset(+1000L) }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(4.dp)) { Text("+1.0s") }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        TextButton(onClick = onResetOffset, modifier = Modifier.weight(1f)) { Text("오프셋 초기화") }
+                        Button(
+                            onClick = {
+                                onSaveOffsetToTag()
+                                onDismiss()
+                            },
+                            modifier = Modifier.weight(1.4f)
+                        ) {
+                            Text("오디오 태그에 반영")
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "타임스탬프가 있는 싱크 가사에서만 타이밍 조절이 가능합니다.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                HorizontalDivider()
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("가사 글꼴 크기 (${fontSizeSp.toInt()}sp)", style = MaterialTheme.typography.bodyMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(onClick = { onAdjustFontSize(-2f) }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) { Text("A-") }
+                        OutlinedButton(onClick = { onAdjustFontSize(+2f) }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) { Text("A+") }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("닫기") }
+        }
+    )
 }
 
 @Composable

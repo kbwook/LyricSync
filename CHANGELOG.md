@@ -5,6 +5,17 @@ All notable changes to **LyricSync** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-12
+
+### Added
+- **환경 설정 다이얼로그**: 가사 자동 태그 임베딩(기본 ON), 전체 폴더 풀어서 보기(기본 OFF=계층형 트리), 음성녹음 자동 제외 옵션 제공
+- **계층형(Hierarchy) 폴더 브라우저 기본 적용**: 공통 루트부터 하위 폴더로 단계별 탐색(`← 상위 폴더로`)하며, 설정에서 기존 전체 폴더 풀어서 보기(Flat)로 전환 가능
+- **별도 가사 싱크 · 글꼴 조절 다이얼로그**: 상단 더보기(`⋮`) 메뉴에서 `±0.1s / ±0.5s / ±1.0s` 미세 싱크 조절, 글꼴 크기 조절 및 오디오 태그 영구 반영 지원
+
+### Changed
+- **가사 자동 태그 임베딩**: 온라인/로컬에서 가사를 찾으면 설정에 따라 오디오 파일 태그에 자동 임베딩
+- **깔끔한 가사 화면 & 무가사 시 이퀄라이저 자동 표시**: `오디오 태그 임베딩됨 · 싱크 가사` 상태 문구 및 하단 편집 바를 제거하고, 가사가 없는 곡은 실시간 24밴드 스펙트럼 이퀄라이저·프리셋 화면을 기본 표시 (온라인 검색/로컬 임포트/수동 편집은 상단 `⋮` 메뉴로 이동)
+
 ## [1.1.0] - 2026-12-12
 
 ### Fixed
