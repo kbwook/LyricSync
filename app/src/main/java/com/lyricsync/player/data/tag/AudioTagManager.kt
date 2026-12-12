@@ -216,7 +216,7 @@ class AudioTagManager(private val context: Context) {
         //    매번 뜨는 OS 확인 팝업 없이 원본 오디오 파일에 직접 안전하게 태그를 기록합니다.
         if (hasAllFilesAccess() && track.filePath.isNotBlank()) {
             val directFile = File(track.filePath)
-            if (directFile.exists() && directFile.canRead() && directFile.canWrite()) {
+            if (directFile.exists() && directFile.canRead()) {
                 val tempDirect = File.createTempFile("lyricsync_direct_", ".$ext", context.cacheDir)
                 try {
                     directFile.inputStream().use { input ->
@@ -237,8 +237,9 @@ class AudioTagManager(private val context: Context) {
                         null
                     )
                     return@withContext TagWriteResult.Success
-                } catch (_: Exception) {
-                    // 직접 쓰기 실패 시 아래 Scoped Storage 경로로 폴백
+                } catch (e: Exception) {
+                    // 모든 파일 접근 권한이 있는데도 실패한 경우 OS 팝업을 띄우지 않고 오류만 반환
+                    return@withContext TagWriteResult.Error("태그 직접 쓰기 실패: ${e.localizedMessage ?: e.javaClass.simpleName}")
                 } finally {
                     tempDirect.delete()
                 }

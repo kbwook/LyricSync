@@ -595,8 +595,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     isLoadingLyrics = false
                 )
             }
-            if (result.wasAutoFetchedOnline && !result.document.isEmpty && _uiState.value.autoEmbedLyrics) {
-                embedLyricsToAudioTag(track, result.document.rawText, 0L, silentPermissionPrompt = false)
+            if (result.wasAutoFetchedOnline && !result.document.isEmpty) {
+                embedLyricsToAudioTag(track, result.document.rawText, 0L, silentPermissionPrompt = true)
             }
         }
     }
@@ -624,14 +624,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (raw.isBlank()) return
         val parsed = LrcParser.parse(raw, LyricsSource.ONLINE_LRCLIB, 0L)
         _uiState.update { it.copy(lyrics = parsed) }
-        if (_uiState.value.autoEmbedLyrics) {
-            embedLyricsToAudioTag(track, raw, 0L)
-        } else {
-            viewModelScope.launch {
-                container.lyricsRepository.saveOffsetOnly(track.id, raw, parsed.isSynced, 0L)
-                showMessage("가사를 적용했습니다.")
-            }
-        }
+        embedLyricsToAudioTag(track, raw, 0L, silentPermissionPrompt = true)
     }
 
     fun saveEditedLyrics(rawLyrics: String) {
@@ -727,7 +720,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     if (!silentPermissionPrompt) {
                         _writePermissionRequest.tryEmit(res.intentSender)
                     } else {
-                        showMessage("가사를 불러왔습니다. '태그에 저장'을 눌러 파일 쓰기 권한을 허용하면 임베딩됩니다.")
+                        showMessage("환경 설정에서 '모든 파일 접근 권한'을 허용하면 팝업 없이 태그에 자동 임베딩됩니다.")
                     }
                 }
                 is TagWriteResult.UnsupportedFormat -> {

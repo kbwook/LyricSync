@@ -5,6 +5,14 @@ All notable changes to **LyricSync** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.1] - 2026-12-12
+
+### Fixed
+- **가사 자동 임베딩 시 반복되는 수정 허용 팝업 완전 제거**: `MANAGE_EXTERNAL_STORAGE` 허용 시 OS 확인 팝업 경로로 폴백하지 않고 원본 오디오 파일에 직접 안전 기록하며, 권한 미허용 시에도 재생 중 매 곡마다 팝업이 뜨지 않도록 개선
+
+### Changed
+- **환경 설정 단순화**: 가사 자동 태그 임베딩을 항상 기본 동작으로 유지하고 설정에서 불필요한 자동 임베딩 토글 제거
+
 ## [1.3.0] - 2026-12-12
 
 ### Fixed

@@ -137,26 +137,7 @@ fun AppSettingsDialog(
 
                 HorizontalDivider()
 
-                // 3. 가사 자동 태그 임베딩
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("가사 자동 태그 임베딩", fontWeight = FontWeight.Medium)
-                        Text(
-                            "온라인/로컬에서 찾은 가사를 오디오 파일 태그에 자동으로 저장합니다.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(checked = autoEmbedLyrics, onCheckedChange = onToggleAutoEmbedLyrics)
-                }
-
-                HorizontalDivider()
-
-                // 4. 폴더 보기 방식
+                // 3. 폴더 보기 방식
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
