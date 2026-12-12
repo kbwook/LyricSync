@@ -107,7 +107,7 @@ fun LyricsPanel(
             }
 
             lyrics.isEmpty -> {
-                // 가사가 없을 때는 이퀄라이저 시각화 화면을 기본 표시
+                // 가사가 없을 때는 설정 버튼 없이 순수한 동적 주파수 이퀄라이저 시각화만 깔끔하게 표시
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -130,32 +130,13 @@ fun LyricsPanel(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(Modifier.height(28.dp))
                     AudioVisualizerView(
                         isPlaying = isPlaying,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(180.dp)
+                            .height(260.dp)
                     )
-                    Spacer(Modifier.height(18.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        DspAudioProcessor.PRESETS_10_BAND.keys.forEach { preset ->
-                            FilterChip(
-                                selected = dspSettings.enabled && dspSettings.presetName == preset,
-                                onClick = { onApplyEqPreset(preset) },
-                                label = { Text(preset, style = MaterialTheme.typography.labelSmall) }
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    TextButton(onClick = onOpenEqualizer) {
-                        Text("상세 이퀄라이저 & 음장 설정 열기")
-                    }
                 }
             }
 

@@ -5,6 +5,16 @@ All notable changes to **LyricSync** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0] - 2026-12-12
+
+### Added
+- **5종 실시간 주파수 반응 동적 이퀄라이저 시각화 (`AudioVisualizerView`)**:
+  - `클래식 LED` (피크 홀드 낙하 캡), `원형 펄스` (360° 저음 반응 링), `네온 웨이브` (듀얼 유체 곡선), `대칭 사운드바`, `미러 스펙트럼`
+  - 시각화 영역을 탭하면 5가지 스타일을 즉시 순환 전환하며 현재 앱 컬러 테마에 자동 연동
+
+### Changed
+- **가사 없음 화면 단순화**: 프리셋 칩과 '상세 이퀄라이저 & 음장 설정 열기' 버튼을 제거하고 순수한 풀사이즈 동적 이퀄라이저 시각화만 깔끔하게 표시
+
 ## [1.3.1] - 2026-12-12
 
 ### Fixed
