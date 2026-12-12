@@ -2,9 +2,12 @@ package com.lyricsync.player
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -51,18 +54,41 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            LyricSyncTheme {
-                LyricSyncRoot()
-            }
+            LyricSyncRoot(onExitApp = { finish() })
         }
     }
 }
 
 @Composable
-private fun LyricSyncRoot(vm: PlayerViewModel = viewModel()) {
+private fun LyricSyncRoot(
+    onExitApp: () -> Unit,
+    vm: PlayerViewModel = viewModel()
+) {
     val context = LocalContext.current
     val state by vm.uiState.collectAsState()
     val navController = rememberNavController()
+
+    // Android 11+ '모든 파일 접근 권한(MANAGE_EXTERNAL_STORAGE)' 설정 화면 런처
+    val allFilesAccessLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        vm.refreshAllFilesAccess()
+    }
+
+    fun launchAllFilesAccessSettings() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val intent = try {
+                Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
+                    data = Uri.parse("package:${context.packageName}")
+                }
+            } catch (_: Exception) {
+                Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+            }
+            allFilesAccessLauncher.launch(intent)
+        }
+    }
+
+    LyricSyncTheme(themeMode = state.appThemeMode) {
 
     val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         Manifest.permission.READ_MEDIA_AUDIO
@@ -167,7 +193,7 @@ private fun LyricSyncRoot(vm: PlayerViewModel = viewModel()) {
                 }
             }
         }
-        return
+        return@LyricSyncTheme
     }
 
     NavHost(navController = navController, startDestination = "library") {
@@ -185,6 +211,9 @@ private fun LyricSyncRoot(vm: PlayerViewModel = viewModel()) {
                 onToggleAutoExcludeRecordings = vm::setAutoExcludeRecordings,
                 onToggleAutoEmbedLyrics = vm::setAutoEmbedLyrics,
                 onToggleFlatFolderView = vm::setFlatFolderView,
+                onSelectTheme = vm::setAppThemeMode,
+                onRequestAllFilesAccess = { launchAllFilesAccessSettings() },
+                onExitApp = onExitApp,
                 onRefreshLibrary = vm::loadLibrary,
                 onPlayTracks = { list, index ->
                     vm.playTrackList(list, index)
@@ -293,5 +322,6 @@ private fun LyricSyncRoot(vm: PlayerViewModel = viewModel()) {
             onApply = { cand, fetchLyrics -> vm.applyMetadataCandidate(autoTagTarget, cand, fetchLyrics) },
             onDismiss = vm::dismissAutoTagDialog
         )
+    }
     }
 }

@@ -5,6 +5,15 @@ All notable changes to **LyricSync** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-12
+
+### Fixed
+- **탭/폴더 탐색 중 뒤로가기 버튼으로 앱이 즉시 종료되는 문제 수정**: `BackHandler` 계층형 뒤로가기 처리를 적용해 다중 선택 해제 → 상위 폴더/앨범/아티스트/재생목록 복귀 → 곡 탭 복귀 → 곡 탭 최상위에서 2회 뒤로가기 시 종료되도록 개선
+
+### Added
+- **팝업 없는 자동 태그·가사 쓰기 권한 (`MANAGE_EXTERNAL_STORAGE`)**: 환경 설정에서 '모든 파일 접근 권한'을 1회 허용하면 이후 가사 자동 임베딩·태그 수정 시 OS 확인 팝업 없이 즉시 자동 저장
+- **고급 컬러 테마 6종 선택 옵션**: `미드나잇`, `세피아 클래식`, `다크 세피아`, `에메랄드 느와르`, `로즈 벨벳`, `퓨어 라이트` 테마를 환경 설정에서 실시간 전환 가능 (오디오 시각화·플레이어 배경까지 테마 연동)
+
 ## [1.2.0] - 2026-12-12
 
 ### Added

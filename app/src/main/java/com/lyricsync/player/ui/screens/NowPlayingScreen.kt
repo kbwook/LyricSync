@@ -128,12 +128,14 @@ fun NowPlayingScreen(
     var showSleepTimerDialog by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
 
-    // 앨범아트 기반 동적 배경 색상 추출 (Palette API)
-    var extractedColor by remember { mutableStateOf(Color(0xFF1F1A38)) }
-    LaunchedEffect(track?.albumArtUri) {
+    val baseBg = MaterialTheme.colorScheme.background
+    val baseTop = MaterialTheme.colorScheme.surfaceVariant
+    // 앨범아트 기반 동적 배경 색상 추출 (현재 테마 배경과 자연스럽게 블렌딩)
+    var extractedColor by remember(baseTop) { mutableStateOf(baseTop) }
+    LaunchedEffect(track?.albumArtUri, baseTop) {
         val uri = track?.albumArtUri
         if (uri == null) {
-            extractedColor = Color(0xFF1F1A38)
+            extractedColor = baseTop
             return@LaunchedEffect
         }
         val colorInt = withContext(Dispatchers.IO) {
@@ -158,12 +160,12 @@ fun NowPlayingScreen(
                 null
             }
         }
-        extractedColor = if (colorInt != null) Color(colorInt) else Color(0xFF1F1A38)
+        extractedColor = if (colorInt != null) Color(colorInt) else baseTop
     }
 
     val animatedTopColor by animateColorAsState(targetValue = extractedColor, label = "albumBg")
     val bgBrush = Brush.verticalGradient(
-        colors = listOf(animatedTopColor.copy(alpha = 0.65f), DeepBg, DeepBg)
+        colors = listOf(animatedTopColor.copy(alpha = 0.45f), baseBg, baseBg)
     )
 
     Scaffold(

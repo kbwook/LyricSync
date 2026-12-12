@@ -14,6 +14,7 @@ class LibraryPreferences(context: Context) {
         private const val KEY_AUTO_EXCLUDE_RECORDINGS = "auto_exclude_recordings"
         private const val KEY_AUTO_EMBED_LYRICS = "auto_embed_lyrics"
         private const val KEY_FLAT_FOLDER_VIEW = "flat_folder_view"
+        private const val KEY_APP_THEME = "app_theme_mode"
     }
 
     fun getExcludedFolders(): Set<String> {
@@ -54,5 +55,13 @@ class LibraryPreferences(context: Context) {
 
     fun setFlatFolderView(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_FLAT_FOLDER_VIEW, enabled).apply()
+    }
+
+    fun getAppThemeName(): String {
+        return prefs.getString(KEY_APP_THEME, "MIDNIGHT") ?: "MIDNIGHT"
+    }
+
+    fun setAppThemeName(name: String) {
+        prefs.edit().putString(KEY_APP_THEME, name).apply()
     }
 }

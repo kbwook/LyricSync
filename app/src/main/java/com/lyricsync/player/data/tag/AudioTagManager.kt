@@ -4,6 +4,7 @@ import android.app.RecoverableSecurityException
 import android.content.Context
 import android.media.MediaScannerConnection
 import android.os.Build
+import android.os.Environment
 import android.provider.MediaStore
 import com.lyricsync.player.data.model.AudioTrack
 import com.lyricsync.player.data.model.MetadataCandidate
@@ -117,6 +118,7 @@ class AudioTagManager(private val context: Context) {
      */
     fun createBatchWriteRequest(tracks: List<AudioTrack>): android.content.IntentSender? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        if (hasAllFilesAccess()) return null
         val uris = tracks.filter { isFormatSupported(it.displayName) }.map { it.contentUri }
         if (uris.isEmpty()) return null
         return MediaStore.createWriteRequest(context.contentResolver, uris).intentSender
@@ -193,6 +195,14 @@ class AudioTagManager(private val context: Context) {
         }
     }
 
+    fun hasAllFilesAccess(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.isExternalStorageManager()
+        } else {
+            true
+        }
+    }
+
     private suspend fun editTrackTags(
         track: AudioTrack,
         mutator: (org.jaudiotagger.tag.Tag) -> Unit
@@ -202,7 +212,40 @@ class AudioTagManager(private val context: Context) {
             return@withContext TagWriteResult.UnsupportedFormat(ext)
         }
 
-        // 1. 쓰기 권한 사전 확인 (Android 11+ Scoped Storage)
+        // 0. Android 11+ '모든 파일 접근 권한(MANAGE_EXTERNAL_STORAGE)'이 허용된 경우
+        //    매번 뜨는 OS 확인 팝업 없이 원본 오디오 파일에 직접 안전하게 태그를 기록합니다.
+        if (hasAllFilesAccess() && track.filePath.isNotBlank()) {
+            val directFile = File(track.filePath)
+            if (directFile.exists() && directFile.canRead() && directFile.canWrite()) {
+                val tempDirect = File.createTempFile("lyricsync_direct_", ".$ext", context.cacheDir)
+                try {
+                    directFile.inputStream().use { input ->
+                        tempDirect.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    val audioFile = AudioFileIO.read(tempDirect)
+                    val tag = audioFile.tagOrCreateAndSetDefault
+                    mutator(tag)
+                    audioFile.commit()
+
+                    tempDirect.inputStream().use { input ->
+                        directFile.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    MediaScannerConnection.scanFile(
+                        context,
+                        arrayOf(track.filePath),
+                        arrayOf(track.mimeType.ifBlank { null }),
+                        null
+                    )
+                    return@withContext TagWriteResult.Success
+                } catch (_: Exception) {
+                    // 직접 쓰기 실패 시 아래 Scoped Storage 경로로 폴백
+                } finally {
+                    tempDirect.delete()
+                }
+            }
+        }
+
+        // 1. Scoped Storage 폴백 (Android 11+ MediaStore.createWriteRequest)
         val tempFile = File.createTempFile("lyricsync_tag_", ".$ext", context.cacheDir)
         try {
             context.contentResolver.openInputStream(track.contentUri)?.use { input ->

@@ -41,6 +41,7 @@ import com.lyricsync.player.data.tag.FilenameMetadataParser
 import com.lyricsync.player.lyrics.LrcParser
 import com.lyricsync.player.network.WebDavEntry
 import com.lyricsync.player.network.WifiTransferServer
+import com.lyricsync.player.ui.theme.AppThemeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -68,11 +69,13 @@ data class LyricSyncUiState(
     val selectedArtistName: String? = null,
     val selectedPlaylistId: Long? = null,
 
-    // 폴더 제외 및 음성녹음 자동 제외 / 가사 자동 임베딩 / 폴더 보기 옵션
+    // 폴더 제외 및 음성녹음 자동 제외 / 가사 자동 임베딩 / 폴더 보기 / 테마 / 모든 파일 접근 권한
     val excludedFolders: Set<String> = emptySet(),
     val autoExcludeRecordings: Boolean = true,
     val autoEmbedLyrics: Boolean = true,
     val flatFolderView: Boolean = false,
+    val appThemeMode: AppThemeMode = AppThemeMode.MIDNIGHT,
+    val hasAllFilesAccess: Boolean = false,
 
     val currentTrack: AudioTrack? = null,
     val queue: List<AudioTrack> = emptyList(),
@@ -164,7 +167,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 excludedFolders = container.libraryPreferences.getExcludedFolders(),
                 autoExcludeRecordings = container.libraryPreferences.isAutoExcludeRecordings(),
                 autoEmbedLyrics = container.libraryPreferences.isAutoEmbedLyrics(),
-                flatFolderView = container.libraryPreferences.isFlatFolderView()
+                flatFolderView = container.libraryPreferences.isFlatFolderView(),
+                appThemeMode = AppThemeMode.fromName(container.libraryPreferences.getAppThemeName()),
+                hasAllFilesAccess = container.audioTagManager.hasAllFilesAccess()
             )
         }
         initOutputDeviceProfiles()
@@ -421,6 +426,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun setFlatFolderView(enabled: Boolean) {
         container.libraryPreferences.setFlatFolderView(enabled)
         _uiState.update { it.copy(flatFolderView = enabled, selectedFolderPath = null) }
+    }
+
+    fun setAppThemeMode(mode: AppThemeMode) {
+        container.libraryPreferences.setAppThemeName(mode.name)
+        _uiState.update { it.copy(appThemeMode = mode) }
+    }
+
+    fun refreshAllFilesAccess() {
+        _uiState.update { it.copy(hasAllFilesAccess = container.audioTagManager.hasAllFilesAccess()) }
     }
 
     fun updateSearchQuery(query: String) {

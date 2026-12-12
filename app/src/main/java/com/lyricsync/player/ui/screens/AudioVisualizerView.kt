@@ -3,6 +3,7 @@ package com.lyricsync.player.ui.screens
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -12,11 +13,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.lyricsync.player.audio.DspEngineHolder
-import com.lyricsync.player.ui.theme.PrimaryViolet
-import com.lyricsync.player.ui.theme.SecondaryCyan
 
 /**
  * 실시간 24밴드 PCM FFT 오디오 시각화 (스펙트럼 바 + 미러 반사).
@@ -34,6 +32,8 @@ fun AudioVisualizerView(
     }
 
     val bands by DspEngineHolder.spectrumFlow.collectAsState()
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val secondaryColor = MaterialTheme.colorScheme.secondary
 
     Canvas(
         modifier = modifier
@@ -47,7 +47,7 @@ fun AudioVisualizerView(
         val maxBarHeight = size.height * 0.62f
 
         val topBrush = Brush.verticalGradient(
-            colors = listOf(SecondaryCyan, PrimaryViolet),
+            colors = listOf(secondaryColor, primaryColor),
             startY = midY - maxBarHeight,
             endY = midY
         )
@@ -68,7 +68,7 @@ fun AudioVisualizerView(
             // 하단 미러 반사 바
             val mirrorH = h * 0.35f
             drawRoundRect(
-                color = PrimaryViolet.copy(alpha = 0.28f),
+                color = primaryColor.copy(alpha = 0.28f),
                 topLeft = Offset(x, midY + 4f),
                 size = Size(barWidth, mirrorH),
                 cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)

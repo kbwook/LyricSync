@@ -1,9 +1,13 @@
 package com.lyricsync.player.ui.screens
 
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.platform.LocalContext
+import com.lyricsync.player.ui.theme.AppThemeMode
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -98,6 +102,9 @@ fun LibraryScreen(
     onToggleAutoExcludeRecordings: (Boolean) -> Unit,
     onToggleAutoEmbedLyrics: (Boolean) -> Unit,
     onToggleFlatFolderView: (Boolean) -> Unit,
+    onSelectTheme: (AppThemeMode) -> Unit,
+    onRequestAllFilesAccess: () -> Unit,
+    onExitApp: () -> Unit,
     onRefreshLibrary: () -> Unit,
     onPlayTracks: (List<AudioTrack>, Int) -> Unit,
     onOpenNowPlaying: () -> Unit,
@@ -155,6 +162,47 @@ fun LibraryScreen(
         }
     }
 
+    // Android 시스템 뒤로가기 버튼 계층형 처리 (앱 즉시 종료 방지)
+    val context = LocalContext.current
+    var lastBackPressedMs by remember { mutableStateOf(0L) }
+    BackHandler(enabled = true) {
+        when {
+            selectionMode -> exitSelectionMode()
+            state.selectedLibraryTab == 1 && !state.flatFolderView -> {
+                val level = FolderTreeHelper.getHierarchyLevel(filteredTracks, state.selectedFolderPath)
+                if (level.canGoUp) {
+                    onSelectFolder(FolderTreeHelper.parentPath(level.currentPath, level.rootPath))
+                } else {
+                    onSelectTab(0)
+                }
+            }
+            state.selectedLibraryTab == 1 && state.flatFolderView && state.selectedFolderPath != null -> {
+                onSelectFolder(null)
+            }
+            state.selectedLibraryTab == 2 && state.selectedAlbumName != null -> {
+                onSelectAlbum(null)
+            }
+            state.selectedLibraryTab == 3 && state.selectedArtistName != null -> {
+                onSelectArtist(null)
+            }
+            state.selectedLibraryTab == 4 && state.selectedPlaylistId != null -> {
+                onSelectPlaylist(null)
+            }
+            state.selectedLibraryTab != 0 -> {
+                onSelectTab(0)
+            }
+            else -> {
+                val now = System.currentTimeMillis()
+                if (now - lastBackPressedMs <= 2_000L) {
+                    onExitApp()
+                } else {
+                    lastBackPressedMs = now
+                    Toast.makeText(context, "뒤로가기를 한 번 더 누르면 종료됩니다.", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
     Scaffold(
         topBar = {
             if (selectionMode) {
@@ -202,7 +250,7 @@ fun LibraryScreen(
                             ) {
                                 DropdownMenuItem(
                                     leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                                    text = { Text("환경 설정 (자동 임베딩 · 폴더 보기)") },
+                                    text = { Text("환경 설정 (테마 · 자동 저장 · 폴더)") },
                                     onClick = {
                                         showToolsMenu = false
                                         showSettingsDialog = true
@@ -685,9 +733,13 @@ fun LibraryScreen(
 
     if (showSettingsDialog) {
         AppSettingsDialog(
+            currentTheme = state.appThemeMode,
+            hasAllFilesAccess = state.hasAllFilesAccess,
             autoEmbedLyrics = state.autoEmbedLyrics,
             flatFolderView = state.flatFolderView,
             autoExcludeRecordings = state.autoExcludeRecordings,
+            onSelectTheme = onSelectTheme,
+            onRequestAllFilesAccess = onRequestAllFilesAccess,
             onToggleAutoEmbedLyrics = onToggleAutoEmbedLyrics,
             onToggleFlatFolderView = onToggleFlatFolderView,
             onToggleAutoExcludeRecordings = onToggleAutoExcludeRecordings,
