@@ -27,4 +27,19 @@
 
 ```bash
 ./gradlew assembleDebug
+./gradlew assembleRelease
 ```
+
+## 버전 관리 및 릴리즈 배포 (Semantic Versioning)
+
+1. `version.properties`에서 `VERSION_MAJOR`, `VERSION_MINOR`, `VERSION_PATCH`, `VERSION_CODE`를 업데이트합니다.
+2. `CHANGELOG.md`에 변경 이력을 기록합니다.
+3. 커밋 후 버전 태그(`v*.*.*`)를 푸시하면 GitHub Actions(`.github/workflows/release.yml`)가 단위 테스트와 R8 릴리즈 APK 빌드를 실행해 **GitHub Releases**에 자동으로 업로드합니다.
+
+```bash
+git add version.properties CHANGELOG.md
+git commit -m "chore(release): bump version to v1.0.1"
+git tag -a v1.0.1 -m "Release v1.0.1"
+git push origin main --tags
+```
+
