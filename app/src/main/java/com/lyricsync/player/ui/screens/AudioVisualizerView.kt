@@ -122,17 +122,6 @@ fun AudioVisualizerView(
                 VisualizerStyle.MIRROR_BARS -> drawMirrorBars(smoothed, primaryColor, secondaryColor)
             }
         }
-
-        if (showStyleHint) {
-            Text(
-                text = "${currentStyle.label} · 탭하여 스타일 변경",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 2.dp)
-            )
-        }
     }
 }
 

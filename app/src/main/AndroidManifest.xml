@@ -24,7 +24,7 @@
         android:roundIcon="@drawable/ic_launcher_lyricsync"
         android:supportsRtl="true"
         android:theme="@style/Theme.LyricSync"
-        android:usesCleartextTraffic="true">
+        android:usesCleartextTraffic="false">
 
         <!-- Android Auto 미디어 앱 선언 -->
         <meta-data

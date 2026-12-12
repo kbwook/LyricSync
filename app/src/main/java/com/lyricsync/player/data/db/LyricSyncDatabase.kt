@@ -55,15 +55,6 @@ data class PlaylistTrackEntity(
     val position: Int = 0
 )
 
-@Entity(tableName = "network_servers")
-data class NetworkServerEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
-    val name: String,
-    val baseUrl: String,
-    val username: String = "",
-    val password: String = ""
-)
-
 @Dao
 interface CachedLyricsDao {
     @Query("SELECT * FROM cached_lyrics WHERE trackId = :trackId LIMIT 1")
@@ -133,28 +124,15 @@ interface PlaylistDao {
     suspend fun removeTrackFromPlaylist(playlistId: Long, trackId: Long)
 }
 
-@Dao
-interface NetworkServerDao {
-    @Query("SELECT * FROM network_servers ORDER BY id DESC")
-    suspend fun getAll(): List<NetworkServerEntity>
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insert(server: NetworkServerEntity): Long
-
-    @Query("DELETE FROM network_servers WHERE id = :id")
-    suspend fun deleteById(id: Long)
-}
-
 @Database(
     entities = [
         CachedLyricsEntity::class,
         ResumePositionEntity::class,
         SfxProfileEntity::class,
         PlaylistEntity::class,
-        PlaylistTrackEntity::class,
-        NetworkServerEntity::class
+        PlaylistTrackEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class LyricSyncDatabase : RoomDatabase() {
@@ -162,7 +140,6 @@ abstract class LyricSyncDatabase : RoomDatabase() {
     abstract fun resumePositionDao(): ResumePositionDao
     abstract fun sfxProfileDao(): SfxProfileDao
     abstract fun playlistDao(): PlaylistDao
-    abstract fun networkServerDao(): NetworkServerDao
 
     companion object {
         @Volatile

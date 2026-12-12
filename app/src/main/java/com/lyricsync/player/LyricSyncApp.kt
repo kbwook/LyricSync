@@ -5,7 +5,6 @@ import com.lyricsync.player.audio.SfxProfileManager
 import com.lyricsync.player.audio.ShakeDetector
 import com.lyricsync.player.data.LibraryPreferences
 import com.lyricsync.player.data.MediaLibraryRepository
-import com.lyricsync.player.network.WebDavClient
 import com.lyricsync.player.data.db.LyricSyncDatabase
 import com.lyricsync.player.data.remote.LrcLibApiClient
 import com.lyricsync.player.data.remote.OnlineMetadataRepository
@@ -41,5 +40,4 @@ class AppContainer(app: Application) {
         sfxProfileDao = database.sfxProfileDao()
     )
     val shakeDetector: ShakeDetector = ShakeDetector(app)
-    val webDavClient: WebDavClient = WebDavClient()
 }

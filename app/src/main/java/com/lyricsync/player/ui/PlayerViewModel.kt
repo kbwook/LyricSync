@@ -17,7 +17,6 @@ import com.lyricsync.player.audio.DspAudioProcessor
 import com.lyricsync.player.audio.DspEngineHolder
 import com.lyricsync.player.audio.LyricSyncPlaybackService
 import com.lyricsync.player.data.MediaLibraryRepository
-import com.lyricsync.player.data.db.NetworkServerEntity
 import com.lyricsync.player.data.db.PlaylistEntity
 import com.lyricsync.player.data.db.PlaylistTrackEntity
 import com.lyricsync.player.data.db.ResumePositionEntity
@@ -37,10 +36,7 @@ import com.lyricsync.player.data.model.SleepTimerState
 import com.lyricsync.player.data.model.TagWriteResult
 import com.lyricsync.player.data.model.UserPlaylist
 import com.lyricsync.player.data.playlist.M3uPlaylistCodec
-import com.lyricsync.player.data.tag.FilenameMetadataParser
 import com.lyricsync.player.lyrics.LrcParser
-import com.lyricsync.player.network.WebDavEntry
-import com.lyricsync.player.network.WifiTransferServer
 import com.lyricsync.player.ui.theme.AppThemeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -118,15 +114,6 @@ data class LyricSyncUiState(
     val shakeToSkipEnabled: Boolean = false,
     val shakeSensitivity: Float = 0.5f,
 
-    // Phase 4: WebDAV 네트워크 스트리밍 & Wi-Fi 파일 전송
-    val networkServers: List<NetworkServerEntity> = emptyList(),
-    val activeNetworkServer: NetworkServerEntity? = null,
-    val currentWebDavUrl: String? = null,
-    val webDavEntries: List<WebDavEntry> = emptyList(),
-    val isLoadingWebDav: Boolean = false,
-    val wifiServerRunning: Boolean = false,
-    val wifiServerUrl: String? = null,
-
     // 사용자 알림 메시지
     val statusMessage: String? = null
 ) {
@@ -159,7 +146,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var batchJob: Job? = null
     private var sleepTimerJob: Job? = null
     private var allRawTracks: List<AudioTrack> = emptyList()
-    private val wifiTransferServer = WifiTransferServer(port = 8080) { _uiState.value.tracks }
 
     init {
         _uiState.update {
@@ -176,7 +162,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         connectMediaController()
         startPositionTicker()
         loadPlaylists()
-        loadNetworkServers()
     }
 
     private fun initOutputDeviceProfiles() {
@@ -1228,109 +1213,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    // ==================== Phase 4: WebDAV 네트워크 스트리밍 & Wi-Fi 파일 전송 ====================
-
-    fun loadNetworkServers() {
-        viewModelScope.launch {
-            val list = withContext(Dispatchers.IO) { container.database.networkServerDao().getAll() }
-            _uiState.update { it.copy(networkServers = list) }
-        }
-    }
-
-    fun addNetworkServer(name: String, baseUrl: String, username: String, password: String) {
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                container.database.networkServerDao().insert(
-                    NetworkServerEntity(name = name, baseUrl = baseUrl, username = username, password = password)
-                )
-            }
-            loadNetworkServers()
-            showMessage("WebDAV 서버 '$name' 추가 완료")
-        }
-    }
-
-    fun deleteNetworkServer(serverId: Long) {
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                container.database.networkServerDao().deleteById(serverId)
-            }
-            loadNetworkServers()
-            showMessage("네트워크 서버를 삭제했습니다.")
-        }
-    }
-
-    fun openNetworkServer(server: NetworkServerEntity) {
-        _uiState.update {
-            it.copy(
-                activeNetworkServer = server,
-                currentWebDavUrl = server.baseUrl,
-                webDavEntries = emptyList(),
-                isLoadingWebDav = true
-            )
-        }
-        browseWebDav(server, server.baseUrl)
-    }
-
-    fun openWebDavDirectory(entry: WebDavEntry) {
-        val server = _uiState.value.activeNetworkServer ?: return
-        _uiState.update {
-            it.copy(currentWebDavUrl = entry.fullUrl, webDavEntries = emptyList(), isLoadingWebDav = true)
-        }
-        browseWebDav(server, entry.fullUrl)
-    }
-
-    fun closeNetworkBrowser() {
-        _uiState.update {
-            it.copy(activeNetworkServer = null, currentWebDavUrl = null, webDavEntries = emptyList(), isLoadingWebDav = false)
-        }
-    }
-
-    private fun browseWebDav(server: NetworkServerEntity, url: String) {
-        viewModelScope.launch {
-            val result = container.webDavClient.listDirectory(url, server.username, server.password)
-            result.onSuccess { entries ->
-                _uiState.update { it.copy(webDavEntries = entries, isLoadingWebDav = false) }
-            }.onFailure { err ->
-                _uiState.update { it.copy(isLoadingWebDav = false) }
-                showMessage("WebDAV 연결 실패: ${err.localizedMessage ?: "네트워크 오류"}")
-            }
-        }
-    }
-
-    fun streamWebDavEntry(entry: WebDavEntry) {
-        val parsed = FilenameMetadataParser.parse(entry.name)
-        val remoteTrack = AudioTrack(
-            id = entry.fullUrl.hashCode().toLong(),
-            contentUri = Uri.parse(entry.fullUrl),
-            filePath = "",
-            displayName = entry.name,
-            title = parsed.title.ifBlank { entry.name.substringBeforeLast('.') },
-            artist = parsed.artist.ifBlank { "WebDAV Stream" },
-            album = parsed.album.ifBlank { _uiState.value.activeNetworkServer?.name.orEmpty() },
-            durationMs = 0L,
-            mimeType = "audio/*"
-        )
-        playTrackList(listOf(remoteTrack), 0)
-    }
-
-    fun toggleWifiTransferServer(enabled: Boolean) {
-        if (enabled) {
-            wifiTransferServer.start(viewModelScope)
-                .onSuccess { url ->
-                    _uiState.update { it.copy(wifiServerRunning = true, wifiServerUrl = url) }
-                    showMessage("Wi-Fi 파일 전송 서버 시작: $url")
-                }
-                .onFailure { err ->
-                    _uiState.update { it.copy(wifiServerRunning = false, wifiServerUrl = null) }
-                    showMessage("Wi-Fi 서버 시작 실패: ${err.localizedMessage}")
-                }
-        } else {
-            wifiTransferServer.stop()
-            _uiState.update { it.copy(wifiServerRunning = false, wifiServerUrl = null) }
-            showMessage("Wi-Fi 파일 전송 서버를 중지했습니다.")
-        }
-    }
-
     fun clearStatusMessage() {
         _uiState.update { it.copy(statusMessage = null) }
     }
@@ -1342,7 +1224,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     override fun onCleared() {
         container.sfxProfileManager.stopMonitoring()
         container.shakeDetector.stop()
-        wifiTransferServer.stop()
         fadeJob?.cancel()
         batchJob?.cancel()
         sleepTimerJob?.cancel()

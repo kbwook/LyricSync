@@ -5,6 +5,12 @@ All notable changes to **LyricSync** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.1] - 2026-12-12
+
+### Removed
+- **네트워크(WebDAV) 및 Wi-Fi 파일 전송 기능 제거**: 로컬 음원 재생 중심으로 메뉴·코드·DB를 단순화하고 `usesCleartextTraffic` 평문 HTTP 허용 제거
+- **동적 이퀄라이저 하단 안내 문구 제거**: 스타일 이름 및 "탭하여 스타일 변경" 텍스트 제거
+
 ## [1.4.0] - 2026-12-12
 
 ### Added

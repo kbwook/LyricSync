@@ -30,7 +30,6 @@ import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.FileDownload
@@ -120,8 +119,7 @@ fun LibraryScreen(
     onAddTracksToPlaylist: (Long, List<Long>) -> Unit,
     onRemoveTrackFromPlaylist: (Long, Long) -> Unit,
     onImportM3u: () -> Unit,
-    onExportM3u: (UserPlaylist) -> Unit,
-    onOpenNetwork: () -> Unit
+    onExportM3u: (UserPlaylist) -> Unit
 ) {
     var showToolsMenu by remember { mutableStateOf(false) }
     var showSettingsDialog by remember { mutableStateOf(false) }
@@ -273,14 +271,6 @@ fun LibraryScreen(
                                     onClick = {
                                         showToolsMenu = false
                                         showExcludedFoldersDialog = true
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    leadingIcon = { Icon(Icons.Default.Cloud, contentDescription = null) },
-                                    text = { Text("네트워크 (WebDAV) & Wi-Fi 전송") },
-                                    onClick = {
-                                        showToolsMenu = false
-                                        onOpenNetwork()
                                     }
                                 )
                                 DropdownMenuItem(

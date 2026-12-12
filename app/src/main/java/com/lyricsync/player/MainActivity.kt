@@ -45,7 +45,6 @@ import com.lyricsync.player.ui.PlayerViewModel
 import com.lyricsync.player.ui.screens.AutoTagDialog
 import com.lyricsync.player.ui.screens.EqualizerScreen
 import com.lyricsync.player.ui.screens.LibraryScreen
-import com.lyricsync.player.ui.screens.NetworkScreen
 import com.lyricsync.player.ui.screens.NowPlayingScreen
 import com.lyricsync.player.ui.theme.LyricSyncTheme
 
@@ -235,8 +234,7 @@ private fun LyricSyncRoot(
                 onExportM3u = { pl ->
                     playlistPendingExport = pl
                     m3uExportLauncher.launch("${pl.name}.m3u8")
-                },
-                onOpenNetwork = { navController.navigate("network") }
+                }
             )
         }
 
@@ -284,29 +282,6 @@ private fun LyricSyncRoot(
                 onToggleAutoSwitchProfile = vm::setAutoSwitchProfile,
                 onToggleSeparateBtProfiles = vm::setSeparateBluetoothProfiles,
                 onUpdateTransitionSettings = vm::updateTransitionSettings,
-                onBack = { navController.popBackStack() }
-            )
-        }
-
-        composable("network") {
-            NetworkScreen(
-                servers = state.networkServers,
-                activeServer = state.activeNetworkServer,
-                currentPathUrl = state.currentWebDavUrl,
-                entries = state.webDavEntries,
-                isLoadingEntries = state.isLoadingWebDav,
-                wifiServerRunning = state.wifiServerRunning,
-                wifiServerUrl = state.wifiServerUrl,
-                onToggleWifiServer = vm::toggleWifiTransferServer,
-                onAddServer = vm::addNetworkServer,
-                onDeleteServer = vm::deleteNetworkServer,
-                onOpenServer = vm::openNetworkServer,
-                onOpenDirectory = vm::openWebDavDirectory,
-                onStreamEntry = { entry ->
-                    vm.streamWebDavEntry(entry)
-                    navController.navigate("now_playing")
-                },
-                onCloseBrowser = vm::closeNetworkBrowser,
                 onBack = { navController.popBackStack() }
             )
         }
