@@ -6,131 +6,178 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-enum class AppThemeMode(val displayName: String, val previewColor: Color, val isDark: Boolean) {
-    MIDNIGHT("미드나잇", Color(0xFF8C6EFF), true),
-    SEPIA("세피아 클래식", Color(0xFFB07D4F), false),
-    DARK_SEPIA("다크 세피아", Color(0xFFD4A359), true),
-    EMERALD_NOIR("에메랄드 느와르", Color(0xFF34D399), true),
-    ROSE_VELVET("로즈 벨벳", Color(0xFFF472B6), true),
-    PURE_LIGHT("퓨어 라이트", Color(0xFF6366F1), false);
+/**
+ * 상용 프리미엄 음악 앱(Tidal, Spotify, Apple Music, 하이파이 오디오, 세피아 페이퍼) 레퍼런스 기반 6종 스킨 테마.
+ */
+enum class AppThemeMode(
+    val displayName: String,
+    val subtitle: String,
+    val bgPreview: Color,
+    val surfacePreview: Color,
+    val accentPreview: Color,
+    val isDark: Boolean
+) {
+    OBSIDIAN_PRO(
+        displayName = "옵시디언 OLED",
+        subtitle = "Tidal · Hi-Res 블랙",
+        bgPreview = Color(0xFF08090C),
+        surfacePreview = Color(0xFF14171F),
+        accentPreview = Color(0xFF00D4FF),
+        isDark = true
+    ),
+    APPLE_CRIMSON(
+        displayName = "크림슨 다크",
+        subtitle = "Apple Music 스타일",
+        bgPreview = Color(0xFF0F0F12),
+        surfacePreview = Color(0xFF1C1C22),
+        accentPreview = Color(0xFFFA2D48),
+        isDark = true
+    ),
+    SPOTIFY_CARBON(
+        displayName = "카본 그린",
+        subtitle = "Spotify 스타일",
+        bgPreview = Color(0xFF121212),
+        surfacePreview = Color(0xFF212121),
+        accentPreview = Color(0xFF1DB954),
+        isDark = true
+    ),
+    ESPRESSO_GOLD(
+        displayName = "에스프레소 골드",
+        subtitle = "하이파이 럭셔리 다크",
+        bgPreview = Color(0xFF13100D),
+        surfacePreview = Color(0xFF211B15),
+        accentPreview = Color(0xFFE0B066),
+        isDark = true
+    ),
+    SEPIA_LUXE(
+        displayName = "세피아 럭스",
+        subtitle = "따뜻한 아이보리 · 코퍼",
+        bgPreview = Color(0xFFF8F3E6),
+        surfacePreview = Color(0xFFEDE4CE),
+        accentPreview = Color(0xFF9A5B25),
+        isDark = false
+    ),
+    NORDIC_LIGHT(
+        displayName = "노르딕 라이트",
+        subtitle = "클린 화이트 미니멀",
+        bgPreview = Color(0xFFFFFFFF),
+        surfacePreview = Color(0xFFF2F3F7),
+        accentPreview = Color(0xFFE11D48),
+        isDark = false
+    );
 
     companion object {
         fun fromName(name: String?): AppThemeMode {
-            return entries.firstOrNull { it.name == name } ?: MIDNIGHT
+            // 이전 버전 테마 이름 호환 매핑
+            return when (name) {
+                "MIDNIGHT" -> OBSIDIAN_PRO
+                "SEPIA" -> SEPIA_LUXE
+                "DARK_SEPIA" -> ESPRESSO_GOLD
+                "EMERALD_NOIR" -> SPOTIFY_CARBON
+                "ROSE_VELVET" -> APPLE_CRIMSON
+                "PURE_LIGHT" -> NORDIC_LIGHT
+                else -> entries.firstOrNull { it.name == name } ?: OBSIDIAN_PRO
+            }
         }
     }
 }
 
-val DeepBg = Color(0xFF0E0D16)
-val SurfaceDark = Color(0xFF171625)
-val SurfaceVariantDark = Color(0xFF232136)
-val PrimaryViolet = Color(0xFF8C6EFF)
-val SecondaryCyan = Color(0xFF38BDF8)
-val AccentAmber = Color(0xFFFBBF24)
-val TextPrimary = Color(0xFFF5F4FA)
-val TextSecondary = Color(0xFFA09DB8)
+private val ObsidianProScheme = darkColorScheme(
+    primary = Color(0xFF00D4FF),
+    onPrimary = Color(0xFF001F28),
+    secondary = Color(0xFF7DD3FC),
+    onSecondary = Color(0xFF05202C),
+    tertiary = Color(0xFFF59E0B),
+    background = Color(0xFF08090C),
+    onBackground = Color(0xFFF7F8FA),
+    surface = Color(0xFF101218),
+    onSurface = Color(0xFFF7F8FA),
+    surfaceVariant = Color(0xFF1A1E28),
+    onSurfaceVariant = Color(0xFF9CA3AF)
+)
 
-private val MidnightScheme = darkColorScheme(
-    primary = PrimaryViolet,
+private val AppleCrimsonScheme = darkColorScheme(
+    primary = Color(0xFFFA2D48),
     onPrimary = Color.White,
-    secondary = SecondaryCyan,
-    onSecondary = Color(0xFF06202B),
-    tertiary = AccentAmber,
-    background = DeepBg,
-    onBackground = TextPrimary,
-    surface = SurfaceDark,
-    onSurface = TextPrimary,
-    surfaceVariant = SurfaceVariantDark,
-    onSurfaceVariant = TextSecondary
+    secondary = Color(0xFFFF6B81),
+    onSecondary = Color(0xFF2B070E),
+    tertiary = Color(0xFFFFB020),
+    background = Color(0xFF0F0F12),
+    onBackground = Color(0xFFF5F5F7),
+    surface = Color(0xFF18181D),
+    onSurface = Color(0xFFF5F5F7),
+    surfaceVariant = Color(0xFF24242C),
+    onSurfaceVariant = Color(0xFFA1A1AA)
 )
 
-// 따뜻한 빈티지 페이퍼 & 브론즈 에스프레소 감성의 세피아 클래식 테마
-private val SepiaLightScheme = lightColorScheme(
-    primary = Color(0xFF8B5A2B),
-    onPrimary = Color(0xFFFFFBF2),
-    secondary = Color(0xFFA66E38),
-    onSecondary = Color(0xFFFFFBF2),
-    tertiary = Color(0xFF6D4C2F),
-    background = Color(0xFFF4ECD8),
-    onBackground = Color(0xFF2E2218),
-    surface = Color(0xFFEDE2C8),
-    onSurface = Color(0xFF2E2218),
-    surfaceVariant = Color(0xFFE3D5B7),
-    onSurfaceVariant = Color(0xFF6B5744)
-)
-
-// 어두운 환경에서 눈이 편안한 고급 다크 세피아 (에스프레소 & 샴페인 골드)
-private val DarkSepiaScheme = darkColorScheme(
-    primary = Color(0xFFD4A359),
-    onPrimary = Color(0xFF1C140B),
-    secondary = Color(0xFFE2BE82),
-    onSecondary = Color(0xFF1C140B),
-    tertiary = Color(0xFFC2824E),
-    background = Color(0xFF16110C),
-    onBackground = Color(0xFFF3E9D9),
-    surface = Color(0xFF211A13),
-    onSurface = Color(0xFFF3E9D9),
-    surfaceVariant = Color(0xFF2F251B),
-    onSurfaceVariant = Color(0xFFB5A38E)
-)
-
-// 딥 포레스트 & 에메랄드 느와르
-private val EmeraldNoirScheme = darkColorScheme(
-    primary = Color(0xFF34D399),
-    onPrimary = Color(0xFF052018),
-    secondary = Color(0xFF6EE7B7),
-    onSecondary = Color(0xFF052018),
+private val SpotifyCarbonScheme = darkColorScheme(
+    primary = Color(0xFF1DB954),
+    onPrimary = Color(0xFF041D0C),
+    secondary = Color(0xFF4ADE80),
+    onSecondary = Color(0xFF041D0C),
     tertiary = Color(0xFFFBBF24),
-    background = Color(0xFF0B1412),
-    onBackground = Color(0xFFECFDF5),
-    surface = Color(0xFF12211D),
-    onSurface = Color(0xFFECFDF5),
-    surfaceVariant = Color(0xFF1B302B),
-    onSurfaceVariant = Color(0xFF94B5A9)
+    background = Color(0xFF121212),
+    onBackground = Color(0xFFFFFFFF),
+    surface = Color(0xFF181818),
+    onSurface = Color(0xFFFFFFFF),
+    surfaceVariant = Color(0xFF282828),
+    onSurfaceVariant = Color(0xFFB3B3B3)
 )
 
-// 딥 버건디 & 로즈 골드 벨벳
-private val RoseVelvetScheme = darkColorScheme(
-    primary = Color(0xFFF472B6),
-    onPrimary = Color(0xFF260919),
-    secondary = Color(0xFFFDA4AF),
-    onSecondary = Color(0xFF260919),
-    tertiary = Color(0xFFFCD34D),
-    background = Color(0xFF170D13),
-    onBackground = Color(0xFFFDF2F8),
-    surface = Color(0xFF24151E),
-    onSurface = Color(0xFFFDF2F8),
-    surfaceVariant = Color(0xFF331E2A),
-    onSurfaceVariant = Color(0xFFC4A0B4)
+private val EspressoGoldScheme = darkColorScheme(
+    primary = Color(0xFFE0B066),
+    onPrimary = Color(0xFF1C1308),
+    secondary = Color(0xFFF0CFA0),
+    onSecondary = Color(0xFF1C1308),
+    tertiary = Color(0xFFC97A4B),
+    background = Color(0xFF13100D),
+    onBackground = Color(0xFFF6EFE4),
+    surface = Color(0xFF1C1712),
+    onSurface = Color(0xFFF6EFE4),
+    surfaceVariant = Color(0xFF2A221B),
+    onSurfaceVariant = Color(0xFFB8A894)
 )
 
-// 깔끔한 화이트/아이보리 퓨어 라이트
-private val PureLightScheme = lightColorScheme(
-    primary = Color(0xFF5B5CE6),
+private val SepiaLuxeScheme = lightColorScheme(
+    primary = Color(0xFF9A5B25),
+    onPrimary = Color(0xFFFFFBF4),
+    secondary = Color(0xFFB8763C),
+    onSecondary = Color(0xFFFFFBF4),
+    tertiary = Color(0xFF70421D),
+    background = Color(0xFFF8F3E6),
+    onBackground = Color(0xFF2B2118),
+    surface = Color(0xFFF1E9D6),
+    onSurface = Color(0xFF2B2118),
+    surfaceVariant = Color(0xFFE7DCC3),
+    onSurfaceVariant = Color(0xFF6B5A49)
+)
+
+private val NordicLightScheme = lightColorScheme(
+    primary = Color(0xFFE11D48),
     onPrimary = Color.White,
-    secondary = Color(0xFF0284C7),
+    secondary = Color(0xFF2563EB),
     onSecondary = Color.White,
     tertiary = Color(0xFFD97706),
-    background = Color(0xFFF8F9FC),
-    onBackground = Color(0xFF181826),
-    surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF181826),
-    surfaceVariant = Color(0xFFECEEF6),
-    onSurfaceVariant = Color(0xFF5E607A)
+    background = Color(0xFFFFFFFF),
+    onBackground = Color(0xFF111318),
+    surface = Color(0xFFF7F8FB),
+    onSurface = Color(0xFF111318),
+    surfaceVariant = Color(0xFFECEEF4),
+    onSurfaceVariant = Color(0xFF5F6472)
 )
 
 @Composable
 fun LyricSyncTheme(
-    themeMode: AppThemeMode = AppThemeMode.MIDNIGHT,
+    themeMode: AppThemeMode = AppThemeMode.OBSIDIAN_PRO,
     content: @Composable () -> Unit
 ) {
     val scheme = when (themeMode) {
-        AppThemeMode.MIDNIGHT -> MidnightScheme
-        AppThemeMode.SEPIA -> SepiaLightScheme
-        AppThemeMode.DARK_SEPIA -> DarkSepiaScheme
-        AppThemeMode.EMERALD_NOIR -> EmeraldNoirScheme
-        AppThemeMode.ROSE_VELVET -> RoseVelvetScheme
-        AppThemeMode.PURE_LIGHT -> PureLightScheme
+        AppThemeMode.OBSIDIAN_PRO -> ObsidianProScheme
+        AppThemeMode.APPLE_CRIMSON -> AppleCrimsonScheme
+        AppThemeMode.SPOTIFY_CARBON -> SpotifyCarbonScheme
+        AppThemeMode.ESPRESSO_GOLD -> EspressoGoldScheme
+        AppThemeMode.SEPIA_LUXE -> SepiaLuxeScheme
+        AppThemeMode.NORDIC_LIGHT -> NordicLightScheme
     }
     MaterialTheme(
         colorScheme = scheme,

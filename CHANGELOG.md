@@ -5,6 +5,16 @@ All notable changes to **LyricSync** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.1] - 2026-12-12
+
+### Fixed
+- **재생 화면 상단 그라데이션 음영 제거**: 가사 출력 시 상단 그라데이션으로 인해 가사가 어둡게 가리던 문제를 해결해 깔끔한 단색 배경과 높은 가독성 확보
+
+### Changed
+- **상용 프리미엄 앱 레퍼런스 기반 6종 스킨 테마 리디자인**:
+  - `옵시디언 OLED` (Tidal · Hi-Res 블랙), `크림슨 다크` (Apple Music 스타일), `카본 그린` (Spotify 스타일), `에스프레소 골드` (하이파이 럭셔리 다크), `세피아 럭스` (아이보리 · 코퍼), `노르딕 라이트` (클린 화이트 미니멀)
+  - 환경 설정에 2열 비주얼 스킨 프리뷰 카드 선택기 적용
+
 ## [1.5.0] - 2026-12-12
 
 ### Changed

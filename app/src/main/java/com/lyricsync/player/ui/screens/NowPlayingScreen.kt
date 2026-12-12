@@ -83,7 +83,6 @@ import coil.request.SuccessResult
 import com.lyricsync.player.data.model.LyricsCandidate
 import com.lyricsync.player.data.model.RepeatMode
 import com.lyricsync.player.ui.LyricSyncUiState
-import com.lyricsync.player.ui.theme.DeepBg
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -128,53 +127,17 @@ fun NowPlayingScreen(
     var showSleepTimerDialog by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
 
-    val baseBg = MaterialTheme.colorScheme.background
-    val baseTop = MaterialTheme.colorScheme.surfaceVariant
-    // 앨범아트 기반 동적 배경 색상 추출 (현재 테마 배경과 자연스럽게 블렌딩)
-    var extractedColor by remember(baseTop) { mutableStateOf(baseTop) }
-    LaunchedEffect(track?.albumArtUri, baseTop) {
-        val uri = track?.albumArtUri
-        if (uri == null) {
-            extractedColor = baseTop
-            return@LaunchedEffect
-        }
-        val colorInt = withContext(Dispatchers.IO) {
-            try {
-                val loader = ImageLoader(context)
-                val req = ImageRequest.Builder(context)
-                    .data(uri)
-                    .allowHardware(false)
-                    .size(200)
-                    .build()
-                val result = loader.execute(req)
-                val bitmap = (result as? SuccessResult)?.drawable?.let { (it as? BitmapDrawable)?.bitmap }
-                if (bitmap != null) {
-                    val palette = Palette.from(bitmap).generate()
-                    palette.getDarkVibrantColor(
-                        palette.getDarkMutedColor(
-                            palette.getDominantColor(0xFF1F1A38.toInt())
-                        )
-                    )
-                } else null
-            } catch (_: Exception) {
-                null
-            }
-        }
-        extractedColor = if (colorInt != null) Color(colorInt) else baseTop
-    }
-
-    val animatedTopColor by animateColorAsState(targetValue = extractedColor, label = "albumBg")
-    val bgBrush = Brush.verticalGradient(
-        colors = listOf(animatedTopColor.copy(alpha = 0.45f), baseBg, baseBg)
-    )
-
     Scaffold(
-        containerColor = Color.Transparent,
+        containerColor = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground,
-        modifier = Modifier.background(bgBrush),
         topBar = {
             TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    titleContentColor = MaterialTheme.colorScheme.onBackground,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onBackground,
+                    actionIconContentColor = MaterialTheme.colorScheme.onBackground
+                ),
                 title = {
                     Column {
                         Text(

@@ -70,7 +70,7 @@ data class LyricSyncUiState(
     val autoExcludeRecordings: Boolean = true,
     val autoEmbedLyrics: Boolean = true,
     val flatFolderView: Boolean = false,
-    val appThemeMode: AppThemeMode = AppThemeMode.MIDNIGHT,
+    val appThemeMode: AppThemeMode = AppThemeMode.OBSIDIAN_PRO,
     val hasAllFilesAccess: Boolean = false,
 
     val currentTrack: AudioTrack? = null,

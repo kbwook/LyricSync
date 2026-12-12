@@ -81,29 +81,61 @@ fun AppSettingsDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // 1. 고급 컬러 테마 선택
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("컬러 테마", fontWeight = FontWeight.SemiBold)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        AppThemeMode.entries.forEach { mode ->
-                            FilterChip(
-                                selected = currentTheme == mode,
-                                onClick = { onSelectTheme(mode) },
-                                leadingIcon = {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(14.dp)
-                                            .clip(CircleShape)
-                                            .background(mode.previewColor)
-                                    )
-                                },
-                                label = { Text(mode.displayName, style = MaterialTheme.typography.labelSmall) }
-                            )
+                // 1. 상용 앱 스타일 스킨 테마 선택기 (2열 비주얼 프리뷰 카드)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("플레이어 스킨 테마", fontWeight = FontWeight.SemiBold)
+                    AppThemeMode.entries.chunked(2).forEach { rowModes ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowModes.forEach { mode ->
+                                val isSelected = currentTheme == mode
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = mode.bgPreview),
+                                    border = androidx.compose.foundation.BorderStroke(
+                                        width = if (isSelected) 2.5.dp else 1.dp,
+                                        color = if (isSelected) mode.accentPreview else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { onSelectTheme(mode) }
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(12.dp)
+                                                    .clip(CircleShape)
+                                                    .background(mode.accentPreview)
+                                            )
+                                            Text(
+                                                text = mode.displayName,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (mode.isDark) androidx.compose.ui.graphics.Color(0xFFF5F5F7)
+                                                else androidx.compose.ui.graphics.Color(0xFF1F1A17),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Text(
+                                            text = mode.subtitle,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (mode.isDark) androidx.compose.ui.graphics.Color(0xFFA8A8B3)
+                                            else androidx.compose.ui.graphics.Color(0xFF6B5A49),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

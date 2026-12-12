@@ -58,7 +58,7 @@ class LibraryPreferences(context: Context) {
     }
 
     fun getAppThemeName(): String {
-        return prefs.getString(KEY_APP_THEME, "MIDNIGHT") ?: "MIDNIGHT"
+        return prefs.getString(KEY_APP_THEME, "OBSIDIAN_PRO") ?: "OBSIDIAN_PRO"
     }
 
     fun setAppThemeName(name: String) {
