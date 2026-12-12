@@ -24,36 +24,37 @@ jobs:
           java-version: "21"
           cache: gradle
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
+      - name: Normalize gradlew line endings & permissions
+        run: |
+          sed -i 's/\r$//' gradlew
+          chmod +x gradlew
 
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest --no-daemon
 
-      - name: Build Release APK
+      - name: Build signed Release APK
         run: ./gradlew assembleRelease --no-daemon
 
       - name: Prepare versioned APK & SHA-256 checksum
         id: prep
         run: |
-          TAG="${GITHUB_REF_NAME}"
-          if [[ "$TAG" != v* ]]; then
-            MAJOR=$(grep VERSION_MAJOR version.properties | cut -d'=' -f2)
-            MINOR=$(grep VERSION_MINOR version.properties | cut -d'=' -f2)
-            PATCH=$(grep VERSION_PATCH version.properties | cut -d'=' -f2)
-            TAG="v${MAJOR}.${MINOR}.${PATCH}"
+          MAJOR=$(grep VERSION_MAJOR version.properties | cut -d'=' -f2 | tr -d '\r')
+          MINOR=$(grep VERSION_MINOR version.properties | cut -d'=' -f2 | tr -d '\r')
+          PATCH=$(grep VERSION_PATCH version.properties | cut -d'=' -f2 | tr -d '\r')
+          TAG="v${MAJOR}.${MINOR}.${PATCH}"
+          if [[ "${GITHUB_REF_NAME}" == v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
           fi
           mkdir -p dist
           APK_SRC=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
           APK_OUT="dist/LyricSync-${TAG}-release.apk"
           cp "$APK_SRC" "$APK_OUT"
-          sha256sum "$APK_OUT" > dist/SHA256SUMS.txt
+          (cd dist && sha256sum "LyricSync-${TAG}-release.apk" > SHA256SUMS.txt)
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "apk=$APK_OUT" >> "$GITHUB_OUTPUT"
           ls -lh dist/
 
-      - name: Create GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.prep.outputs.tag }}
@@ -62,4 +63,4 @@ jobs:
           files: |
             ${{ steps.prep.outputs.apk }}
             dist/SHA256SUMS.txt
-          generate_release_notes: true
+          make_latest: true
