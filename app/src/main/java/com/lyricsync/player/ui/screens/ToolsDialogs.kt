@@ -1,0 +1,415 @@
+package com.lyricsync.player.ui.screens
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.lyricsync.player.data.model.AudioTrack
+import com.lyricsync.player.data.model.UserPlaylist
+
+/**
+ * 특수 기능 메뉴: 태그 누락 곡 관리 & 일괄 스마트 태그·가사 임베딩 다이얼로그.
+ */
+@Composable
+fun TagManagementDialog(
+    tracks: List<AudioTrack>,
+    onAutoTagTrack: (AudioTrack) -> Unit,
+    onStartBatchAutoTag: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    var onlyMissing by remember { mutableStateOf(true) }
+    val displayList = remember(tracks, onlyMissing) {
+        if (onlyMissing) tracks.filter { it.hasMissingBasicTags } else tracks
+    }
+    val missingCount = remember(tracks) { tracks.count { it.hasMissingBasicTags } }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.94f)
+                .padding(vertical = 16.dp),
+            shape = MaterialTheme.shapes.extraLarge,
+            tonalElevation = 6.dp
+        ) {
+            Column(modifier = Modifier.padding(18.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Default.AutoFixHigh, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text("태그 관리 & 스마트 자동 보완", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "기본 태그가 누락된 곡: ${missingCount}곡 (전체 ${tracks.size}곡)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Spacer(Modifier.height(10.dp))
+                if (missingCount > 0) {
+                    Button(
+                        onClick = {
+                            onDismiss()
+                            onStartBatchAutoTag()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("태그 누락 ${missingCount}곡 일괄 태그 + 가사 임베딩")
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("태그 누락 곡만 표시", style = MaterialTheme.typography.bodyMedium)
+                    Switch(checked = onlyMissing, onCheckedChange = { onlyMissing = it })
+                }
+
+                Spacer(Modifier.height(6.dp))
+                if (displayList.isEmpty()) {
+                    Text(
+                        text = "태그가 누락된 곡이 없습니다.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 20.dp)
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 320.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(displayList, key = { it.id }) { track ->
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onDismiss()
+                                        onAutoTagTrack(track)
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(track.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            "${track.artist} · ${track.displayName}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Icon(Icons.Default.AutoFixHigh, contentDescription = "보완", tint = MaterialTheme.colorScheme.tertiary)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = onDismiss) { Text("닫기") }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 제외된 폴더 및 음성녹음 자동 제외 관리 다이얼로그.
+ */
+@Composable
+fun ExcludedFoldersDialog(
+    excludedFolders: Set<String>,
+    autoExcludeRecordings: Boolean,
+    onToggleAutoExcludeRecordings: (Boolean) -> Unit,
+    onRestoreFolder: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("폴더 필터 & 제외 관리") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("음성녹음/통화녹음 자동 제외", fontWeight = FontWeight.Medium)
+                        Text(
+                            "Recordings, Call, 음성녹음 폴더를 목록에서 숨깁니다.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = autoExcludeRecordings, onCheckedChange = onToggleAutoExcludeRecordings)
+                }
+
+                HorizontalDivider()
+
+                Text("직접 제외한 폴더 (${excludedFolders.size})", style = MaterialTheme.typography.labelLarge)
+                if (excludedFolders.isEmpty()) {
+                    Text(
+                        "제외된 폴더가 없습니다.\n폴더 탭에서 원하지 않는 폴더의 숨김 아이콘을 눌러 제외할 수 있습니다.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    LazyColumn(modifier = Modifier.heightIn(max = 220.dp)) {
+                        items(excludedFolders.sorted()) { path ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = path,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(onClick = { onRestoreFolder(path) }) {
+                                    Icon(Icons.Default.Restore, contentDescription = "복원", tint = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("닫기") }
+        }
+    )
+}
+
+/**
+ * 선택한 여러 곡(또는 폴더 전체)을 새 재생목록으로 생성하거나 기존 재생목록에 추가하는 다이얼로그.
+ */
+@Composable
+fun SaveTracksToPlaylistDialog(
+    selectedCount: Int,
+    playlists: List<UserPlaylist>,
+    onCreateNewPlaylist: (String) -> Unit,
+    onAddToExistingPlaylist: (Long) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var newName by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("${selectedCount}곡을 재생목록에 저장") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("새 재생목록으로 만들기", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    OutlinedTextField(
+                        value = newName,
+                        onValueChange = { newName = it },
+                        placeholder = { Text("새 재생목록 이름") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Button(
+                        onClick = {
+                            onCreateNewPlaylist(newName)
+                            onDismiss()
+                        },
+                        enabled = newName.isNotBlank()
+                    ) {
+                        Text("생성")
+                    }
+                }
+
+                if (playlists.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text("기존 재생목록에 추가", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    LazyColumn(
+                        modifier = Modifier.heightIn(max = 200.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(playlists, key = { it.id }) { pl ->
+                            OutlinedButton(
+                                onClick = {
+                                    onAddToExistingPlaylist(pl.id)
+                                    onDismiss()
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("${pl.name} (${pl.trackIds.size}곡)")
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("취소") }
+        }
+    )
+}
+
+/**
+ * 재생목록 편집 화면에서 원하는 곡을 여러 개 체크해 바로 추가하는 검색형 멀티 선택 다이얼로그.
+ */
+@Composable
+fun AddTracksToPlaylistDialog(
+    playlistName: String,
+    allTracks: List<AudioTrack>,
+    existingTrackIds: Set<Long>,
+    onConfirmAdd: (List<Long>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    val selectedIds = remember { mutableStateListOf<Long>() }
+
+    val filtered = remember(allTracks, query) {
+        val q = query.trim().lowercase()
+        allTracks.filter { t ->
+            q.isBlank() ||
+                t.title.lowercase().contains(q) ||
+                t.artist.lowercase().contains(q) ||
+                t.folderName.lowercase().contains(q)
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.94f)
+                .padding(vertical = 16.dp),
+            shape = MaterialTheme.shapes.extraLarge,
+            tonalElevation = 6.dp
+        ) {
+            Column(modifier = Modifier.padding(18.dp)) {
+                Text("'$playlistName'에 곡 추가", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("곡, 가수, 폴더 검색...") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                ) {
+                    items(filtered, key = { it.id }) { track ->
+                        val alreadyIn = track.id in existingTrackIds
+                        val isChecked = alreadyIn || track.id in selectedIds
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = !alreadyIn) {
+                                    if (track.id in selectedIds) selectedIds.remove(track.id)
+                                    else selectedIds.add(track.id)
+                                }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = isChecked,
+                                enabled = !alreadyIn,
+                                onCheckedChange = { checked ->
+                                    if (checked) selectedIds.add(track.id) else selectedIds.remove(track.id)
+                                }
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+                                Text(
+                                    text = if (alreadyIn) "${track.artist} · 이미 추가됨" else "${track.artist} · ${track.folderName}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDismiss) { Text("취소") }
+                    Button(
+                        onClick = {
+                            onConfirmAdd(selectedIds.toList())
+                            onDismiss()
+                        },
+                        enabled = selectedIds.isNotEmpty()
+                    ) {
+                        Text("${selectedIds.size}곡 추가")
+                    }
+                }
+            }
+        }
+    }
+}

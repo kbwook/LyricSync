@@ -175,6 +175,14 @@ private fun LyricSyncRoot(vm: PlayerViewModel = viewModel()) {
             LibraryScreen(
                 state = state,
                 onSearchQueryChange = vm::updateSearchQuery,
+                onSelectTab = vm::selectLibraryTab,
+                onSelectFolder = vm::selectFolder,
+                onSelectAlbum = vm::selectAlbum,
+                onSelectArtist = vm::selectArtist,
+                onSelectPlaylist = vm::selectPlaylist,
+                onExcludeFolder = vm::excludeFolder,
+                onRestoreExcludedFolder = vm::restoreExcludedFolder,
+                onToggleAutoExcludeRecordings = vm::setAutoExcludeRecordings,
                 onRefreshLibrary = vm::loadLibrary,
                 onPlayTracks = { list, index ->
                     vm.playTrackList(list, index)
@@ -188,12 +196,10 @@ private fun LyricSyncRoot(vm: PlayerViewModel = viewModel()) {
                 onStartBatchAutoTag = vm::startBatchAutoTagForMissingTracks,
                 onCancelOrDismissBatch = vm::cancelOrDismissBatchProgress,
                 onCreatePlaylist = vm::createPlaylist,
+                onCreatePlaylistWithTracks = vm::createPlaylistWithTracks,
                 onDeletePlaylist = vm::deletePlaylist,
-                onAddTrackToPlaylist = vm::addTrackToPlaylist,
-                onPlayPlaylist = { pl ->
-                    vm.playPlaylist(pl)
-                    navController.navigate("now_playing")
-                },
+                onAddTracksToPlaylist = vm::addTracksToPlaylist,
+                onRemoveTrackFromPlaylist = vm::removeTrackFromPlaylist,
                 onImportM3u = { m3uImportLauncher.launch(arrayOf("*/*")) },
                 onExportM3u = { pl ->
                     playlistPendingExport = pl

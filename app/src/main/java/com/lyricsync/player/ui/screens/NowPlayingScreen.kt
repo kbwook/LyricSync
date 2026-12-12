@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Lyrics
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -35,6 +37,8 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -114,6 +118,7 @@ fun NowPlayingScreen(
     var showLyricsEditDialog by remember { mutableStateOf(false) }
     var showSpeedPitchDialog by remember { mutableStateOf(false) }
     var showSleepTimerDialog by remember { mutableStateOf(false) }
+    var showMoreMenu by remember { mutableStateOf(false) }
 
     // 앨범아트 기반 동적 배경 색상 추출 (Palette API)
     var extractedColor by remember { mutableStateOf(Color(0xFF1F1A38)) }
@@ -185,15 +190,6 @@ fun NowPlayingScreen(
                     }
                 },
                 actions = {
-                    if (track != null) {
-                        IconButton(onClick = onOpenAutoTag) {
-                            Icon(
-                                Icons.Default.AutoFixHigh,
-                                contentDescription = "스마트 태그 보완",
-                                tint = if (track.hasMissingBasicTags) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
                     IconButton(onClick = { showLyricsMode = !showLyricsMode }) {
                         Icon(
                             Icons.Default.Lyrics,
@@ -207,6 +203,26 @@ fun NowPlayingScreen(
                             contentDescription = "이퀄라이저",
                             tint = if (state.dspSettings.enabled) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface
                         )
+                    }
+                    if (track != null) {
+                        Box {
+                            IconButton(onClick = { showMoreMenu = true }) {
+                                Icon(Icons.Default.MoreVert, contentDescription = "더보기 메뉴")
+                            }
+                            DropdownMenu(
+                                expanded = showMoreMenu,
+                                onDismissRequest = { showMoreMenu = false }
+                            ) {
+                                DropdownMenuItem(
+                                    leadingIcon = { Icon(Icons.Default.AutoFixHigh, contentDescription = null) },
+                                    text = { Text("스마트 태그 자동 보완") },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        onOpenAutoTag()
+                                    }
+                                )
+                            }
+                        }
                     }
                 }
             )
@@ -228,6 +244,7 @@ fun NowPlayingScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
             // 중앙 영역: DDMusic 싱크 가사 뷰 OR 제스처 지원 앨범아트 뷰

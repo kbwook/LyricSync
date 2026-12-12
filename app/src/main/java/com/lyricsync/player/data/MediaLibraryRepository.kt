@@ -15,6 +15,31 @@ import java.io.File
  */
 class MediaLibraryRepository(private val context: Context) {
 
+    companion object {
+        private val VOICE_RECORDING_PATH_KEYWORDS = listOf(
+            "/recordings/",
+            "/voice recorder/",
+            "/voicerecorder/",
+            "/soundrecorder/",
+            "/sound_recorder/",
+            "/call/",
+            "/callrecord/",
+            "/call recordings/",
+            "/voice notes/",
+            "/whatsapp voice notes/",
+            "/recorder/",
+            "/음성녹음/",
+            "/통화녹음/",
+            "/녹음/"
+        )
+
+        fun isVoiceRecordingPath(path: String): Boolean {
+            if (path.isBlank()) return false
+            val normalized = path.replace('\\', '/').lowercase() + "/"
+            return VOICE_RECORDING_PATH_KEYWORDS.any { normalized.contains(it) }
+        }
+    }
+
     suspend fun loadAllTracks(): List<AudioTrack> = withContext(Dispatchers.IO) {
         val tracks = mutableListOf<AudioTrack>()
         val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -43,7 +68,13 @@ class MediaLibraryRepository(private val context: Context) {
             }
         }.toTypedArray()
 
-        val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0 AND ${MediaStore.Audio.Media.DURATION} > 5000"
+        val selection = buildString {
+            append("${MediaStore.Audio.Media.IS_MUSIC} != 0")
+            append(" AND ${MediaStore.Audio.Media.DURATION} > 10000")
+            append(" AND ${MediaStore.Audio.Media.IS_RINGTONE} == 0")
+            append(" AND ${MediaStore.Audio.Media.IS_ALARM} == 0")
+            append(" AND ${MediaStore.Audio.Media.IS_NOTIFICATION} == 0")
+        }
         val sortOrder = "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
 
         context.contentResolver.query(collection, projection, selection, null, sortOrder)?.use { cursor ->

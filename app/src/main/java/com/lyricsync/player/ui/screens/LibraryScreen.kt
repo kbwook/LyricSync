@@ -1,7 +1,9 @@
 package com.lyricsync.player.ui.screens
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,7 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,12 +24,16 @@ import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.FolderOff
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Person
@@ -35,15 +41,17 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -54,22 +62,23 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import com.lyricsync.player.data.model.UserPlaylist
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.lyricsync.player.data.model.AudioTrack
+import com.lyricsync.player.data.model.UserPlaylist
 import com.lyricsync.player.ui.LyricSyncUiState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -77,6 +86,14 @@ import com.lyricsync.player.ui.LyricSyncUiState
 fun LibraryScreen(
     state: LyricSyncUiState,
     onSearchQueryChange: (String) -> Unit,
+    onSelectTab: (Int) -> Unit,
+    onSelectFolder: (String?) -> Unit,
+    onSelectAlbum: (String?) -> Unit,
+    onSelectArtist: (String?) -> Unit,
+    onSelectPlaylist: (Long?) -> Unit,
+    onExcludeFolder: (String) -> Unit,
+    onRestoreExcludedFolder: (String) -> Unit,
+    onToggleAutoExcludeRecordings: (Boolean) -> Unit,
     onRefreshLibrary: () -> Unit,
     onPlayTracks: (List<AudioTrack>, Int) -> Unit,
     onOpenNowPlaying: () -> Unit,
@@ -87,60 +104,137 @@ fun LibraryScreen(
     onStartBatchAutoTag: () -> Unit,
     onCancelOrDismissBatch: () -> Unit,
     onCreatePlaylist: (String) -> Unit,
+    onCreatePlaylistWithTracks: (String, List<Long>) -> Unit,
     onDeletePlaylist: (Long) -> Unit,
-    onAddTrackToPlaylist: (Long, AudioTrack) -> Unit,
-    onPlayPlaylist: (UserPlaylist) -> Unit,
+    onAddTracksToPlaylist: (Long, List<Long>) -> Unit,
+    onRemoveTrackFromPlaylist: (Long, Long) -> Unit,
     onImportM3u: () -> Unit,
     onExportM3u: (UserPlaylist) -> Unit,
     onOpenNetwork: () -> Unit
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) }
-    var onlyMissingTags by remember { mutableStateOf(false) }
-    var selectedFolder by remember { mutableStateOf<String?>(null) }
+    var showToolsMenu by remember { mutableStateOf(false) }
+    var showTagManagementDialog by remember { mutableStateOf(false) }
+    var showExcludedFoldersDialog by remember { mutableStateOf(false) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
-    var trackToAddToPlaylist by remember { mutableStateOf<AudioTrack?>(null) }
+    var showAddTracksToPlaylistDialog by remember { mutableStateOf(false) }
+
+    // 다중 선택 모드 (곡 리스트 / 폴더·앨범·아티스트 내부에서 여러 곡 선택 → 재생목록 생성/추가)
+    var selectionMode by remember { mutableStateOf(false) }
+    val selectedTrackIds = remember { mutableStateListOf<Long>() }
+    var pendingTrackIdsForPlaylist by remember { mutableStateOf<List<Long>?>(null) }
 
     val tabs = listOf("곡", "폴더", "앨범", "아티스트", "재생목록")
 
-    val filteredTracks = remember(state.tracks, state.searchQuery, onlyMissingTags) {
+    val filteredTracks = remember(state.tracks, state.searchQuery) {
         val q = state.searchQuery.trim().lowercase()
         state.tracks.filter { track ->
-            val matchesQuery = q.isBlank() ||
+            q.isBlank() ||
                 track.title.lowercase().contains(q) ||
                 track.artist.lowercase().contains(q) ||
                 track.album.lowercase().contains(q) ||
                 track.displayName.lowercase().contains(q)
-            val matchesTagFilter = !onlyMissingTags || track.hasMissingBasicTags
-            matchesQuery && matchesTagFilter
+        }
+    }
+
+    fun exitSelectionMode() {
+        selectionMode = false
+        selectedTrackIds.clear()
+    }
+
+    fun toggleTrackSelection(trackId: Long) {
+        if (trackId in selectedTrackIds) {
+            selectedTrackIds.remove(trackId)
+            if (selectedTrackIds.isEmpty()) selectionMode = false
+        } else {
+            selectedTrackIds.add(trackId)
         }
     }
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text("LyricSync", fontWeight = FontWeight.ExtraBold)
-                },
-                actions = {
-                    IconButton(onClick = onOpenNetwork) {
-                        Icon(
-                            Icons.Default.Cloud,
-                            contentDescription = "네트워크 & Wi-Fi 전송",
-                            tint = if (state.wifiServerRunning) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface
-                        )
+            if (selectionMode) {
+                TopAppBar(
+                    title = { Text("${selectedTrackIds.size}곡 선택됨", fontWeight = FontWeight.Bold) },
+                    navigationIcon = {
+                        IconButton(onClick = { exitSelectionMode() }) {
+                            Icon(Icons.Default.Close, contentDescription = "선택 취소")
+                        }
+                    },
+                    actions = {
+                        TextButton(
+                            onClick = {
+                                if (selectedTrackIds.isNotEmpty()) {
+                                    pendingTrackIdsForPlaylist = selectedTrackIds.toList()
+                                }
+                            },
+                            enabled = selectedTrackIds.isNotEmpty()
+                        ) {
+                            Text("재생목록에 저장")
+                        }
                     }
-                    IconButton(onClick = onOpenEqualizer) {
-                        Icon(
-                            Icons.Default.Equalizer,
-                            contentDescription = "이퀄라이저",
-                            tint = if (state.dspSettings.enabled) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface
-                        )
+                )
+            } else {
+                TopAppBar(
+                    title = { Text("LyricSync", fontWeight = FontWeight.ExtraBold) },
+                    actions = {
+                        IconButton(onClick = { selectionMode = true }) {
+                            Icon(Icons.Default.Checklist, contentDescription = "곡 다중 선택")
+                        }
+                        IconButton(onClick = onOpenEqualizer) {
+                            Icon(
+                                Icons.Default.Equalizer,
+                                contentDescription = "이퀄라이저",
+                                tint = if (state.dspSettings.enabled) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Box {
+                            IconButton(onClick = { showToolsMenu = true }) {
+                                Icon(Icons.Default.MoreVert, contentDescription = "도구 및 관리 메뉴")
+                            }
+                            DropdownMenu(
+                                expanded = showToolsMenu,
+                                onDismissRequest = { showToolsMenu = false }
+                            ) {
+                                DropdownMenuItem(
+                                    leadingIcon = { Icon(Icons.Default.AutoFixHigh, contentDescription = null) },
+                                    text = {
+                                        val suffix = if (state.missingTagCount > 0) " (${state.missingTagCount}곡 누락)" else ""
+                                        Text("태그 관리 & 스마트 보완$suffix")
+                                    },
+                                    onClick = {
+                                        showToolsMenu = false
+                                        showTagManagementDialog = true
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    leadingIcon = { Icon(Icons.Default.FolderOff, contentDescription = null) },
+                                    text = { Text("폴더 필터 & 제외 관리") },
+                                    onClick = {
+                                        showToolsMenu = false
+                                        showExcludedFoldersDialog = true
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    leadingIcon = { Icon(Icons.Default.Cloud, contentDescription = null) },
+                                    text = { Text("네트워크 (WebDAV) & Wi-Fi 전송") },
+                                    onClick = {
+                                        showToolsMenu = false
+                                        onOpenNetwork()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    leadingIcon = { Icon(Icons.Default.Refresh, contentDescription = null) },
+                                    text = { Text("라이브러리 새로고침") },
+                                    onClick = {
+                                        showToolsMenu = false
+                                        onRefreshLibrary()
+                                    }
+                                )
+                            }
+                        }
                     }
-                    IconButton(onClick = onRefreshLibrary) {
-                        Icon(Icons.Default.Refresh, contentDescription = "라이브러리 새로고침")
-                    }
-                }
-            )
+                )
+            }
         },
         bottomBar = {
             val current = state.currentTrack
@@ -160,11 +254,11 @@ fun LibraryScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            // 검색바 + 누락 태그 필터 칩
+            // 깔끔한 음악 검색바
             OutlinedTextField(
                 value = state.searchQuery,
                 onValueChange = onSearchQueryChange,
-                placeholder = { Text("곡, 가수, 앨범, 파일명 검색...") },
+                placeholder = { Text("곡, 가수, 앨범 검색...") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 singleLine = true,
                 modifier = Modifier
@@ -172,36 +266,13 @@ fun LibraryScreen(
                     .padding(horizontal = 14.dp, vertical = 4.dp)
             )
 
-            if (state.missingTagCount > 0) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterChip(
-                        selected = onlyMissingTags,
-                        onClick = { onlyMissingTags = !onlyMissingTags },
-                        leadingIcon = {
-                            Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
-                        },
-                        label = { Text("태그 누락 (${state.missingTagCount}곡)") }
-                    )
-                    androidx.compose.material3.AssistChip(
-                        onClick = onStartBatchAutoTag,
-                        label = { Text("일괄 태그+가사 보완") }
-                    )
-                }
-            }
-
-            ScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 8.dp) {
+            ScrollableTabRow(selectedTabIndex = state.selectedLibraryTab, edgePadding = 8.dp) {
                 tabs.forEachIndexed { index, title ->
                     Tab(
-                        selected = selectedTab == index,
+                        selected = state.selectedLibraryTab == index,
                         onClick = {
-                            selectedTab = index
-                            selectedFolder = null
+                            onSelectTab(index)
+                            exitSelectionMode()
                         },
                         text = { Text(title) }
                     )
@@ -212,133 +283,221 @@ fun LibraryScreen(
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
-            } else if (selectedTab == 4) {
-                // Phase 3: 사용자 재생목록 + M3U/M3U8 가져오기·내보내기
-                Column(modifier = Modifier.fillMaxSize()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Button(
-                            onClick = { showCreatePlaylistDialog = true },
-                            modifier = Modifier.weight(1f)
+            } else if (state.selectedLibraryTab == 4) {
+                // 재생목록 탭: 목록 보기 또는 선택된 재생목록 상세/편집 화면
+                val activePlaylist = state.playlists.find { it.id == state.selectedPlaylistId }
+                if (activePlaylist == null) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Default.Add, contentDescription = null)
-                            Spacer(Modifier.padding(3.dp))
-                            Text("새 재생목록")
+                            Button(
+                                onClick = { showCreatePlaylistDialog = true },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null)
+                                Spacer(Modifier.padding(3.dp))
+                                Text("새 재생목록")
+                            }
+                            OutlinedButton(
+                                onClick = onImportM3u,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.FileDownload, contentDescription = null)
+                                Spacer(Modifier.padding(3.dp))
+                                Text("M3U 가져오기")
+                            }
                         }
-                        OutlinedButton(
-                            onClick = onImportM3u,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.FileDownload, contentDescription = null)
-                            Spacer(Modifier.padding(3.dp))
-                            Text("M3U 가져오기")
-                        }
-                    }
 
-                    if (state.playlists.isEmpty()) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text(
-                                text = "생성된 재생목록이 없습니다.\n새 재생목록을 만들거나 M3U 파일을 가져오세요.",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    } else {
-                        LazyColumn(Modifier.fillMaxSize()) {
-                            items(state.playlists, key = { it.id }) { pl ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onPlayPlaylist(pl) }
-                                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(pl.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text("${pl.trackIds.size}곡", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                    IconButton(onClick = { onExportM3u(pl) }) {
-                                        Icon(Icons.Default.FileUpload, contentDescription = "M3U8 내보내기")
-                                    }
-                                    IconButton(onClick = { onDeletePlaylist(pl.id) }) {
-                                        Icon(Icons.Default.DeleteOutline, contentDescription = "삭제")
+                        if (state.playlists.isEmpty()) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "생성된 재생목록이 없습니다.\n새 재생목록을 만들거나 곡을 길게 눌러 추가하세요.",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        } else {
+                            LazyColumn(Modifier.fillMaxSize()) {
+                                items(state.playlists, key = { it.id }) { pl ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onSelectPlaylist(pl.id) }
+                                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(pl.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text("${pl.trackIds.size}곡 · 탭하여 편집/재생", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        IconButton(onClick = { onExportM3u(pl) }) {
+                                            Icon(Icons.Default.FileUpload, contentDescription = "M3U8 내보내기")
+                                        }
+                                        IconButton(onClick = { onDeletePlaylist(pl.id) }) {
+                                            Icon(Icons.Default.DeleteOutline, contentDescription = "삭제")
+                                        }
                                     }
                                 }
                             }
                         }
                     }
+                } else {
+                    // 재생목록 상세 & 편집 뷰 (바로 곡 추가/제거/재생)
+                    val trackMap = remember(state.tracks) { state.tracks.associateBy { it.id } }
+                    val plTracks = remember(activePlaylist.trackIds, trackMap) {
+                        activePlaylist.trackIds.mapNotNull { trackMap[it] }
+                    }
+                    Column(Modifier.fillMaxSize()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            TextButton(onClick = { onSelectPlaylist(null) }) {
+                                Text("← ${activePlaylist.name} (${plTracks.size}곡)", fontWeight = FontWeight.Bold)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                OutlinedButton(onClick = { showAddTracksToPlaylistDialog = true }) {
+                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.padding(2.dp))
+                                    Text("곡 추가")
+                                }
+                                if (plTracks.isNotEmpty()) {
+                                    Button(onClick = { onPlayTracks(plTracks, 0) }) {
+                                        Text("재생")
+                                    }
+                                }
+                            }
+                        }
+
+                        if (plTracks.isEmpty()) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("재생목록이 비어 있습니다.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Button(onClick = { showAddTracksToPlaylistDialog = true }) {
+                                        Text("+ 원하는 음원 선택해서 추가하기")
+                                    }
+                                }
+                            }
+                        } else {
+                            LazyColumn(Modifier.fillMaxSize()) {
+                                itemsIndexed(plTracks, key = { _, t -> t.id }) { idx, track ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            TrackRow(
+                                                track = track,
+                                                isCurrent = track.id == state.currentTrack?.id,
+                                                selectionMode = false,
+                                                isSelected = false,
+                                                onClick = { onPlayTracks(plTracks, idx) },
+                                                onLongClick = {}
+                                            )
+                                        }
+                                        IconButton(onClick = { onRemoveTrackFromPlaylist(activePlaylist.id, track.id) }) {
+                                            Icon(Icons.Default.Close, contentDescription = "목록에서 제거", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (showAddTracksToPlaylistDialog) {
+                        AddTracksToPlaylistDialog(
+                            playlistName = activePlaylist.name,
+                            allTracks = state.tracks,
+                            existingTrackIds = activePlaylist.trackIds.toSet(),
+                            onConfirmAdd = { ids -> onAddTracksToPlaylist(activePlaylist.id, ids) },
+                            onDismiss = { showAddTracksToPlaylistDialog = false }
+                        )
+                    }
                 }
             } else if (filteredTracks.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = "표시할 오디오 파일이 없습니다.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Text("표시할 음원 파일이 없습니다.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else {
-                when (selectedTab) {
+                when (state.selectedLibraryTab) {
                     0 -> {
+                        // 곡 탭
                         LazyColumn(modifier = Modifier.fillMaxSize()) {
                             itemsIndexed(filteredTracks, key = { _, t -> t.id }) { index, track ->
                                 TrackRow(
                                     track = track,
                                     isCurrent = track.id == state.currentTrack?.id,
-                                    onClick = { onPlayTracks(filteredTracks, index) },
-                                    onAutoTagClick = { onOpenAutoTag(track) },
-                                    onAddToPlaylistClick = { trackToAddToPlaylist = track }
+                                    selectionMode = selectionMode,
+                                    isSelected = track.id in selectedTrackIds,
+                                    onClick = {
+                                        if (selectionMode) toggleTrackSelection(track.id)
+                                        else onPlayTracks(filteredTracks, index)
+                                    },
+                                    onLongClick = {
+                                        selectionMode = true
+                                        if (track.id !in selectedTrackIds) selectedTrackIds.add(track.id)
+                                    }
                                 )
                             }
                         }
                     }
 
                     1 -> {
-                        // jetAudio+ 스타일 폴더 브라우저
+                        // 폴더 탭 (선택한 폴더 상태 유지 + 폴더 숨김 + 폴더 전체 재생목록 추가)
                         val folderMap = remember(filteredTracks) {
                             filteredTracks.groupBy { it.folderPath.ifBlank { "Root" } }
                         }
-                        val activeFolder = selectedFolder
-                        if (activeFolder == null) {
+                        val activeFolder = state.selectedFolderPath
+                        if (activeFolder == null || activeFolder !in folderMap) {
                             val entries = folderMap.entries.sortedBy { it.key }
                             LazyColumn(modifier = Modifier.fillMaxSize()) {
                                 items(entries, key = { it.key }) { (folderPath, list) ->
                                     val folderName = list.firstOrNull()?.folderName ?: folderPath
-                                    GroupRow(
+                                    GroupRowWithActions(
                                         icon = Icons.Default.Folder,
                                         title = folderName,
                                         subtitle = "${list.size}곡 · $folderPath",
-                                        onClick = { selectedFolder = folderPath }
+                                        onClick = { onSelectFolder(folderPath) },
+                                        onAddGroupToPlaylist = { pendingTrackIdsForPlaylist = list.map { it.id } },
+                                        onExcludeFolder = { onExcludeFolder(folderPath) }
                                     )
                                 }
                             }
                         } else {
                             val folderTracks = folderMap[activeFolder].orEmpty()
                             Column(Modifier.fillMaxSize()) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { selectedFolder = null }
-                                        .padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "← 폴더 목록으로 (${folderTracks.firstOrNull()?.folderName.orEmpty()})",
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
+                                SubListHeader(
+                                    title = folderTracks.firstOrNull()?.folderName.orEmpty(),
+                                    count = folderTracks.size,
+                                    onBack = {
+                                        onSelectFolder(null)
+                                        exitSelectionMode()
+                                    },
+                                    onAddAllToPlaylist = { pendingTrackIdsForPlaylist = folderTracks.map { it.id } }
+                                )
                                 LazyColumn(Modifier.fillMaxSize()) {
                                     itemsIndexed(folderTracks, key = { _, t -> t.id }) { idx, track ->
                                         TrackRow(
                                             track = track,
                                             isCurrent = track.id == state.currentTrack?.id,
-                                            onClick = { onPlayTracks(folderTracks, idx) },
-                                            onAutoTagClick = { onOpenAutoTag(track) },
-                                            onAddToPlaylistClick = { trackToAddToPlaylist = track }
+                                            selectionMode = selectionMode,
+                                            isSelected = track.id in selectedTrackIds,
+                                            onClick = {
+                                                if (selectionMode) toggleTrackSelection(track.id)
+                                                else onPlayTracks(folderTracks, idx)
+                                            },
+                                            onLongClick = {
+                                                selectionMode = true
+                                                if (track.id !in selectedTrackIds) selectedTrackIds.add(track.id)
+                                            }
                                         )
                                     }
                                 }
@@ -347,33 +506,107 @@ fun LibraryScreen(
                     }
 
                     2 -> {
-                        val albums = remember(filteredTracks) {
-                            filteredTracks.groupBy { it.album.ifBlank { "알 수 없는 앨범" } }.entries.sortedBy { it.key }
+                        // 앨범 탭 (선택한 앨범 상태 유지)
+                        val albumMap = remember(filteredTracks) {
+                            filteredTracks.groupBy { it.album.ifBlank { "알 수 없는 앨범" } }
                         }
-                        LazyColumn(Modifier.fillMaxSize()) {
-                            items(albums, key = { it.key }) { (album, list) ->
-                                GroupRow(
-                                    icon = Icons.Default.Album,
-                                    title = album,
-                                    subtitle = "${list.firstOrNull()?.artist.orEmpty()} · ${list.size}곡",
-                                    onClick = { onPlayTracks(list, 0) }
+                        val activeAlbum = state.selectedAlbumName
+                        if (activeAlbum == null || activeAlbum !in albumMap) {
+                            val albums = albumMap.entries.sortedBy { it.key }
+                            LazyColumn(Modifier.fillMaxSize()) {
+                                items(albums, key = { it.key }) { (album, list) ->
+                                    GroupRowWithActions(
+                                        icon = Icons.Default.Album,
+                                        title = album,
+                                        subtitle = "${list.firstOrNull()?.artist.orEmpty()} · ${list.size}곡",
+                                        onClick = { onSelectAlbum(album) },
+                                        onAddGroupToPlaylist = { pendingTrackIdsForPlaylist = list.map { it.id } }
+                                    )
+                                }
+                            }
+                        } else {
+                            val albumTracks = albumMap[activeAlbum].orEmpty()
+                            Column(Modifier.fillMaxSize()) {
+                                SubListHeader(
+                                    title = activeAlbum,
+                                    count = albumTracks.size,
+                                    onBack = {
+                                        onSelectAlbum(null)
+                                        exitSelectionMode()
+                                    },
+                                    onAddAllToPlaylist = { pendingTrackIdsForPlaylist = albumTracks.map { it.id } }
                                 )
+                                LazyColumn(Modifier.fillMaxSize()) {
+                                    itemsIndexed(albumTracks, key = { _, t -> t.id }) { idx, track ->
+                                        TrackRow(
+                                            track = track,
+                                            isCurrent = track.id == state.currentTrack?.id,
+                                            selectionMode = selectionMode,
+                                            isSelected = track.id in selectedTrackIds,
+                                            onClick = {
+                                                if (selectionMode) toggleTrackSelection(track.id)
+                                                else onPlayTracks(albumTracks, idx)
+                                            },
+                                            onLongClick = {
+                                                selectionMode = true
+                                                if (track.id !in selectedTrackIds) selectedTrackIds.add(track.id)
+                                            }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
 
                     3 -> {
-                        val artists = remember(filteredTracks) {
-                            filteredTracks.groupBy { it.artist.ifBlank { "알 수 없는 아티스트" } }.entries.sortedBy { it.key }
+                        // 아티스트 탭 (선택한 아티스트 상태 유지)
+                        val artistMap = remember(filteredTracks) {
+                            filteredTracks.groupBy { it.artist.ifBlank { "알 수 없는 아티스트" } }
                         }
-                        LazyColumn(Modifier.fillMaxSize()) {
-                            items(artists, key = { it.key }) { (artist, list) ->
-                                GroupRow(
-                                    icon = Icons.Default.Person,
-                                    title = artist,
-                                    subtitle = "${list.size}곡",
-                                    onClick = { onPlayTracks(list, 0) }
+                        val activeArtist = state.selectedArtistName
+                        if (activeArtist == null || activeArtist !in artistMap) {
+                            val artists = artistMap.entries.sortedBy { it.key }
+                            LazyColumn(Modifier.fillMaxSize()) {
+                                items(artists, key = { it.key }) { (artist, list) ->
+                                    GroupRowWithActions(
+                                        icon = Icons.Default.Person,
+                                        title = artist,
+                                        subtitle = "${list.size}곡",
+                                        onClick = { onSelectArtist(artist) },
+                                        onAddGroupToPlaylist = { pendingTrackIdsForPlaylist = list.map { it.id } }
+                                    )
+                                }
+                            }
+                        } else {
+                            val artistTracks = artistMap[activeArtist].orEmpty()
+                            Column(Modifier.fillMaxSize()) {
+                                SubListHeader(
+                                    title = activeArtist,
+                                    count = artistTracks.size,
+                                    onBack = {
+                                        onSelectArtist(null)
+                                        exitSelectionMode()
+                                    },
+                                    onAddAllToPlaylist = { pendingTrackIdsForPlaylist = artistTracks.map { it.id } }
                                 )
+                                LazyColumn(Modifier.fillMaxSize()) {
+                                    itemsIndexed(artistTracks, key = { _, t -> t.id }) { idx, track ->
+                                        TrackRow(
+                                            track = track,
+                                            isCurrent = track.id == state.currentTrack?.id,
+                                            selectionMode = selectionMode,
+                                            isSelected = track.id in selectedTrackIds,
+                                            onClick = {
+                                                if (selectionMode) toggleTrackSelection(track.id)
+                                                else onPlayTracks(artistTracks, idx)
+                                            },
+                                            onLongClick = {
+                                                selectionMode = true
+                                                if (track.id !in selectedTrackIds) selectedTrackIds.add(track.id)
+                                            }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -382,52 +615,44 @@ fun LibraryScreen(
         }
     }
 
-    val batch = state.batchProgress
-    if (batch.isRunning || batch.completedMessage != null) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { if (!batch.isRunning) onCancelOrDismissBatch() },
-            title = {
-                Text(if (batch.isRunning) "일괄 태그·가사 자동 보완 중" else "일괄 보완 완료")
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (batch.isRunning) {
-                        val progress = if (batch.totalCount > 0) {
-                            batch.processedCount.toFloat() / batch.totalCount.toFloat()
-                        } else 0f
-                        androidx.compose.material3.LinearProgressIndicator(
-                            progress = { progress },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Text(
-                            text = "${batch.processedCount} / ${batch.totalCount}곡 처리 중",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = batch.currentTrackTitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "태그 기록: ${batch.taggedCount}곡 · 가사 임베딩: ${batch.lyricsEmbeddedCount}곡",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.secondary
-                        )
-                    } else {
-                        Text(batch.completedMessage.orEmpty())
-                    }
-                }
-            },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = onCancelOrDismissBatch) {
-                    Text(if (batch.isRunning) "중단" else "확인")
-                }
-            }
+    // ==================== 다이얼로그 모음 ====================
+
+    if (showTagManagementDialog) {
+        TagManagementDialog(
+            tracks = state.tracks,
+            onAutoTagTrack = onOpenAutoTag,
+            onStartBatchAutoTag = onStartBatchAutoTag,
+            onDismiss = { showTagManagementDialog = false }
         )
     }
+
+    if (showExcludedFoldersDialog) {
+        ExcludedFoldersDialog(
+            excludedFolders = state.excludedFolders,
+            autoExcludeRecordings = state.autoExcludeRecordings,
+            onToggleAutoExcludeRecordings = onToggleAutoExcludeRecordings,
+            onRestoreFolder = onRestoreExcludedFolder,
+            onDismiss = { showExcludedFoldersDialog = false }
+        )
+    }
+
+    val pendingIds = pendingTrackIdsForPlaylist
+    if (pendingIds != null) {
+        SaveTracksToPlaylistDialog(
+            selectedCount = pendingIds.size,
+            playlists = state.playlists,
+            onCreateNewPlaylist = { name ->
+                onCreatePlaylistWithTracks(name, pendingIds)
+                exitSelectionMode()
+            },
+            onAddToExistingPlaylist = { plId ->
+                onAddTracksToPlaylist(plId, pendingIds)
+                exitSelectionMode()
+            },
+            onDismiss = { pendingTrackIdsForPlaylist = null }
+        )
+    }
+
     if (showCreatePlaylistDialog) {
         var name by remember { mutableStateOf("") }
         AlertDialog(
@@ -457,53 +682,78 @@ fun LibraryScreen(
         )
     }
 
-    val pendingTrack = trackToAddToPlaylist
-    if (pendingTrack != null) {
+    val batch = state.batchProgress
+    if (batch.isRunning || batch.completedMessage != null) {
         AlertDialog(
-            onDismissRequest = { trackToAddToPlaylist = null },
-            title = { Text("재생목록에 추가") },
+            onDismissRequest = { if (!batch.isRunning) onCancelOrDismissBatch() },
+            title = { Text(if (batch.isRunning) "일괄 태그·가사 자동 보완 중" else "일괄 보완 완료") },
             text = {
-                if (state.playlists.isEmpty()) {
-                    Text("먼저 '재생목록' 탭에서 새 재생목록을 만들어 주세요.")
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        state.playlists.forEach { pl ->
-                            OutlinedButton(
-                                onClick = {
-                                    onAddTrackToPlaylist(pl.id, pendingTrack)
-                                    trackToAddToPlaylist = null
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("${pl.name} (${pl.trackIds.size}곡)")
-                            }
-                        }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (batch.isRunning) {
+                        val progress = if (batch.totalCount > 0) batch.processedCount.toFloat() / batch.totalCount.toFloat() else 0f
+                        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                        Text("${batch.processedCount} / ${batch.totalCount}곡 처리 중", fontWeight = FontWeight.SemiBold)
+                        Text(batch.currentTrackTitle, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("태그 기록: ${batch.taggedCount}곡 · 가사 임베딩: ${batch.lyricsEmbeddedCount}곡", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                    } else {
+                        Text(batch.completedMessage.orEmpty())
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { trackToAddToPlaylist = null }) { Text("닫기") }
+                TextButton(onClick = onCancelOrDismissBatch) {
+                    Text(if (batch.isRunning) "중단" else "확인")
+                }
             }
         )
     }
 }
 
 @Composable
-private fun TrackRow(
-    track: AudioTrack,
-    isCurrent: Boolean,
-    onClick: () -> Unit,
-    onAutoTagClick: () -> Unit,
-    onAddToPlaylistClick: () -> Unit
+private fun SubListHeader(
+    title: String,
+    count: Int,
+    onBack: () -> Unit,
+    onAddAllToPlaylist: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        TextButton(onClick = onBack) {
+            Text("← $title (${count}곡)", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        IconButton(onClick = onAddAllToPlaylist) {
+            Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = "전체 곡을 재생목록에 추가")
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun TrackRow(
+    track: AudioTrack,
+    isCurrent: Boolean,
+    selectionMode: Boolean,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (selectionMode) {
+            Checkbox(checked = isSelected, onCheckedChange = { onClick() })
+        }
+
         Box(
             modifier = Modifier
                 .size(48.dp)
@@ -542,44 +792,38 @@ private fun TrackRow(
                 overflow = TextOverflow.Ellipsis
             )
         }
-
-        IconButton(onClick = onAddToPlaylistClick) {
-            Icon(
-                Icons.AutoMirrored.Filled.PlaylistAdd,
-                contentDescription = "재생목록에 추가",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-            )
-        }
-
-        IconButton(onClick = onAutoTagClick) {
-            Icon(
-                Icons.Default.AutoFixHigh,
-                contentDescription = "스마트 태그 보완",
-                tint = if (track.hasMissingBasicTags) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-            )
-        }
     }
 }
 
 @Composable
-private fun GroupRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+private fun GroupRowWithActions(
+    icon: ImageVector,
     title: String,
     subtitle: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onAddGroupToPlaylist: () -> Unit,
+    onExcludeFolder: (() -> Unit)? = null
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        IconButton(onClick = onAddGroupToPlaylist) {
+            Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = "재생목록에 추가", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (onExcludeFolder != null) {
+            IconButton(onClick = onExcludeFolder) {
+                Icon(Icons.Default.VisibilityOff, contentDescription = "폴더 숨기기", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
@@ -592,10 +836,13 @@ private fun MiniPlayerBar(
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit
 ) {
+    // 시스템 하단 내비게이션 바 위로 안전하게 배치 (navigationBarsPadding)
     Surface(
         tonalElevation = 8.dp,
+        shadowElevation = 6.dp,
         modifier = Modifier
             .fillMaxWidth()
+            .navigationBarsPadding()
             .clickable(onClick = onClick)
     ) {
         Row(

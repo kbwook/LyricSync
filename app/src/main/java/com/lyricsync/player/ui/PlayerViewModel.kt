@@ -16,6 +16,7 @@ import com.lyricsync.player.LyricSyncApp
 import com.lyricsync.player.audio.DspAudioProcessor
 import com.lyricsync.player.audio.DspEngineHolder
 import com.lyricsync.player.audio.LyricSyncPlaybackService
+import com.lyricsync.player.data.MediaLibraryRepository
 import com.lyricsync.player.data.db.NetworkServerEntity
 import com.lyricsync.player.data.db.PlaylistEntity
 import com.lyricsync.player.data.db.PlaylistTrackEntity
@@ -59,6 +60,18 @@ data class LyricSyncUiState(
     val tracks: List<AudioTrack> = emptyList(),
     val isLoadingLibrary: Boolean = false,
     val searchQuery: String = "",
+
+    // 라이브러리 탐색 상태 유지 (뒤로가기 시 원래 탭/폴더/앨범/아티스트/재생목록 복귀)
+    val selectedLibraryTab: Int = 0,
+    val selectedFolderPath: String? = null,
+    val selectedAlbumName: String? = null,
+    val selectedArtistName: String? = null,
+    val selectedPlaylistId: Long? = null,
+
+    // 폴더 제외 및 음성녹음 자동 제외 설정
+    val excludedFolders: Set<String> = emptySet(),
+    val autoExcludeRecordings: Boolean = true,
+
     val currentTrack: AudioTrack? = null,
     val queue: List<AudioTrack> = emptyList(),
     val isPlaying: Boolean = false,
@@ -140,9 +153,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var fadeJob: Job? = null
     private var batchJob: Job? = null
     private var sleepTimerJob: Job? = null
+    private var allRawTracks: List<AudioTrack> = emptyList()
     private val wifiTransferServer = WifiTransferServer(port = 8080) { _uiState.value.tracks }
 
     init {
+        _uiState.update {
+            it.copy(
+                excludedFolders = container.libraryPreferences.getExcludedFolders(),
+                autoExcludeRecordings = container.libraryPreferences.isAutoExcludeRecordings()
+            )
+        }
         initOutputDeviceProfiles()
         connectMediaController()
         startPositionTicker()
@@ -312,18 +332,77 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun loadLibrary() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingLibrary = true) }
-            val loaded = container.mediaLibraryRepository.loadAllTracks()
-            val updatedCurrent = _uiState.value.currentTrack?.let { cur ->
-                loaded.find { it.id == cur.id } ?: cur
-            }
-            _uiState.update {
-                it.copy(
-                    tracks = loaded,
-                    currentTrack = updatedCurrent,
-                    isLoadingLibrary = false
-                )
-            }
+            allRawTracks = container.mediaLibraryRepository.loadAllTracks()
+            applyLibraryFilters()
         }
+    }
+
+    private fun applyLibraryFilters() {
+        val excluded = _uiState.value.excludedFolders
+        val excludeRec = _uiState.value.autoExcludeRecordings
+        val filtered = allRawTracks.filter { track ->
+            val inExcludedFolder = track.folderPath.isNotBlank() && track.folderPath in excluded
+            val isRecording = excludeRec && MediaLibraryRepository.isVoiceRecordingPath(track.folderPath)
+            !inExcludedFolder && !isRecording
+        }
+        val updatedCurrent = _uiState.value.currentTrack?.let { cur ->
+            filtered.find { it.id == cur.id } ?: cur
+        }
+        _uiState.update {
+            it.copy(
+                tracks = filtered,
+                currentTrack = updatedCurrent,
+                isLoadingLibrary = false
+            )
+        }
+    }
+
+    fun selectLibraryTab(tabIndex: Int) {
+        _uiState.update { it.copy(selectedLibraryTab = tabIndex) }
+    }
+
+    fun selectFolder(folderPath: String?) {
+        _uiState.update { it.copy(selectedFolderPath = folderPath) }
+    }
+
+    fun selectAlbum(albumName: String?) {
+        _uiState.update { it.copy(selectedAlbumName = albumName) }
+    }
+
+    fun selectArtist(artistName: String?) {
+        _uiState.update { it.copy(selectedArtistName = artistName) }
+    }
+
+    fun selectPlaylist(playlistId: Long?) {
+        _uiState.update { it.copy(selectedPlaylistId = playlistId) }
+    }
+
+    fun excludeFolder(folderPath: String) {
+        if (folderPath.isBlank()) return
+        container.libraryPreferences.addExcludedFolder(folderPath)
+        val updated = container.libraryPreferences.getExcludedFolders()
+        _uiState.update {
+            it.copy(
+                excludedFolders = updated,
+                selectedFolderPath = if (it.selectedFolderPath == folderPath) null else it.selectedFolderPath
+            )
+        }
+        applyLibraryFilters()
+        showMessage("폴더를 라이브러리에서 제외했습니다.")
+    }
+
+    fun restoreExcludedFolder(folderPath: String) {
+        container.libraryPreferences.removeExcludedFolder(folderPath)
+        val updated = container.libraryPreferences.getExcludedFolders()
+        _uiState.update { it.copy(excludedFolders = updated) }
+        applyLibraryFilters()
+        showMessage("제외된 폴더를 복원했습니다.")
+    }
+
+    fun setAutoExcludeRecordings(enabled: Boolean) {
+        container.libraryPreferences.setAutoExcludeRecordings(enabled)
+        _uiState.update { it.copy(autoExcludeRecordings = enabled) }
+        applyLibraryFilters()
     }
 
     fun updateSearchQuery(query: String) {
@@ -333,6 +412,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun playTrackList(tracks: List<AudioTrack>, startIndex: Int) {
         val controller = mediaController ?: return
         if (tracks.isEmpty() || startIndex !in tracks.indices) return
+
+        val target = tracks[startIndex]
+        val currentMediaId = controller.currentMediaItem?.mediaId?.toLongOrNull()
+        // 동일 곡을 다시 선택한 경우 처음부터 재시작하지 않고 현재 재생 상태 유지
+        if (currentMediaId == target.id && _uiState.value.currentTrack?.id == target.id) {
+            return
+        }
 
         val mediaItems = tracks.map { track ->
             MediaItem.Builder()
@@ -349,7 +435,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 .build()
         }
 
-        val target = tracks[startIndex]
         _uiState.update {
             it.copy(
                 queue = tracks,
@@ -950,11 +1035,32 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val trimmed = name.trim()
         if (trimmed.isBlank()) return
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
+            val newId = withContext(Dispatchers.IO) {
                 container.database.playlistDao().insertPlaylist(PlaylistEntity(name = trimmed))
             }
             loadPlaylists()
+            _uiState.update { it.copy(selectedPlaylistId = newId) }
             showMessage("재생목록 '$trimmed' 생성 완료")
+        }
+    }
+
+    fun createPlaylistWithTracks(name: String, trackIds: List<Long>) {
+        val trimmed = name.trim()
+        if (trimmed.isBlank()) return
+        viewModelScope.launch {
+            val newId = withContext(Dispatchers.IO) {
+                val dao = container.database.playlistDao()
+                val id = dao.insertPlaylist(PlaylistEntity(name = trimmed))
+                dao.insertPlaylistTracks(
+                    trackIds.distinct().mapIndexed { idx, tid ->
+                        PlaylistTrackEntity(playlistId = id, trackId = tid, position = idx)
+                    }
+                )
+                id
+            }
+            loadPlaylists()
+            _uiState.update { it.copy(selectedPlaylistId = newId) }
+            showMessage("'$trimmed' 재생목록에 ${trackIds.distinct().size}곡을 저장했습니다.")
         }
     }
 
@@ -965,26 +1071,52 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 dao.clearPlaylistTracks(playlistId)
                 dao.deletePlaylist(playlistId)
             }
+            _uiState.update {
+                it.copy(selectedPlaylistId = if (it.selectedPlaylistId == playlistId) null else it.selectedPlaylistId)
+            }
             loadPlaylists()
             showMessage("재생목록을 삭제했습니다.")
         }
     }
 
     fun addTrackToPlaylist(playlistId: Long, track: AudioTrack) {
+        addTracksToPlaylist(playlistId, listOf(track.id))
+    }
+
+    fun addTracksToPlaylist(playlistId: Long, trackIds: List<Long>) {
+        if (trackIds.isEmpty()) return
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
+            val addedCount = withContext(Dispatchers.IO) {
                 val dao = container.database.playlistDao()
                 val existing = dao.getTrackIdsForPlaylist(playlistId)
-                dao.insertPlaylistTrack(
-                    PlaylistTrackEntity(
-                        playlistId = playlistId,
-                        trackId = track.id,
-                        position = existing.size
-                    )
+                val existingSet = existing.toSet()
+                val newIds = trackIds.distinct().filter { it !in existingSet }
+                dao.insertPlaylistTracks(
+                    newIds.mapIndexed { idx, tid ->
+                        PlaylistTrackEntity(
+                            playlistId = playlistId,
+                            trackId = tid,
+                            position = existing.size + idx
+                        )
+                    }
                 )
+                newIds.size
             }
             loadPlaylists()
-            showMessage("'${track.title}'을(를) 재생목록에 추가했습니다.")
+            showMessage(
+                if (addedCount > 0) "재생목록에 ${addedCount}곡을 추가했습니다."
+                else "선택한 곡들이 이미 재생목록에 있습니다."
+            )
+        }
+    }
+
+    fun removeTrackFromPlaylist(playlistId: Long, trackId: Long) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                container.database.playlistDao().removeTrackFromPlaylist(playlistId, trackId)
+            }
+            loadPlaylists()
+            showMessage("재생목록에서 곡을 제거했습니다.")
         }
     }
 

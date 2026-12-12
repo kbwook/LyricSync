@@ -3,6 +3,7 @@ package com.lyricsync.player
 import android.app.Application
 import com.lyricsync.player.audio.SfxProfileManager
 import com.lyricsync.player.audio.ShakeDetector
+import com.lyricsync.player.data.LibraryPreferences
 import com.lyricsync.player.data.MediaLibraryRepository
 import com.lyricsync.player.network.WebDavClient
 import com.lyricsync.player.data.db.LyricSyncDatabase
@@ -24,6 +25,7 @@ class LyricSyncApp : Application() {
 
 class AppContainer(app: Application) {
     val database: LyricSyncDatabase = LyricSyncDatabase.getInstance(app)
+    val libraryPreferences: LibraryPreferences = LibraryPreferences(app)
     val mediaLibraryRepository: MediaLibraryRepository = MediaLibraryRepository(app)
     val audioTagManager: AudioTagManager = AudioTagManager(app)
     val lrcLibApiClient: LrcLibApiClient = LrcLibApiClient()
