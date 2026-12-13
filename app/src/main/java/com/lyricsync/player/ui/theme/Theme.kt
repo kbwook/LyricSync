@@ -1,10 +1,17 @@
 package com.lyricsync.player.ui.theme
 
+import android.os.Build
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 
 /**
  * 상용 프리미엄 음악 앱(Tidal, Spotify, Apple Music, 하이파이 오디오, 세피아 페이퍼) 레퍼런스 기반 6종 스킨 테마.
@@ -179,6 +186,33 @@ fun LyricSyncTheme(
         AppThemeMode.SEPIA_LUXE -> SepiaLuxeScheme
         AppThemeMode.NORDIC_LIGHT -> NordicLightScheme
     }
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val activity = view.context as? ComponentActivity
+            if (activity != null) {
+                val transparent = android.graphics.Color.TRANSPARENT
+                if (themeMode.isDark) {
+                    activity.enableEdgeToEdge(
+                        statusBarStyle = SystemBarStyle.dark(transparent),
+                        navigationBarStyle = SystemBarStyle.dark(transparent)
+                    )
+                } else {
+                    activity.enableEdgeToEdge(
+                        statusBarStyle = SystemBarStyle.light(transparent, transparent),
+                        navigationBarStyle = SystemBarStyle.light(transparent, transparent)
+                    )
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    activity.window.isNavigationBarContrastEnforced = false
+                }
+                val insetsController = WindowCompat.getInsetsController(activity.window, view)
+                insetsController.isAppearanceLightStatusBars = !themeMode.isDark
+                insetsController.isAppearanceLightNavigationBars = !themeMode.isDark
+            }
+        }
+    }
+
     MaterialTheme(
         colorScheme = scheme,
         content = content

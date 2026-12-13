@@ -5,6 +5,12 @@ All notable changes to **LyricSync** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.1] - 2026-12-13
+
+### Fixed
+- **하단 시스템 내비게이션 바 흰색 배경 현상 수정**: 기기가 라이트 모드일 때도 LyricSync의 현재 테마(다크/라이트 스킨)에 맞춰 상태 바와 하단 내비게이션 바가 투명하게 어우러지고 아이콘 대비가 자동 조정되도록 수정 (`isNavigationBarContrastEnforced = false`, `SystemBarStyle` 동적 동기화)
+- **미니 플레이어 하단 여백 연동**: 미니 플레이어 배경이 하단 시스템 바 영역까지 끊김 없이 자연스럽게 이어지도록 개선
+
 ## [1.6.0] - 2026-12-13
 
 ### Added

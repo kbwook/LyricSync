@@ -1034,18 +1034,18 @@ private fun MiniPlayerBar(
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit
 ) {
-    // 시스템 하단 내비게이션 바 위로 안전하게 배치 (navigationBarsPadding)
+    // 시스템 하단 내비게이션 바까지 배경이 자연스럽게 이어지고, 버튼은 바 위로 안전하게 배치
     Surface(
         tonalElevation = 8.dp,
         shadowElevation = 6.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
             .clickable(onClick = onClick)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
