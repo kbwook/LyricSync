@@ -5,6 +5,14 @@ All notable changes to **LyricSync** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.1] - 2026-12-13
+
+### Added
+- **재생 중 화면 계속 켜기 (기본 ON)**: 음악 재생 시 화면이 꺼지지 않도록 기본 설정하고, `환경 설정 > 재생 중 화면 계속 켜기`를 끄면 시스템 화면 꺼짐 설정대로 동작하도록 옵션 추가
+
+### Fixed
+- **모든 삭제 동작에 확인 팝업 추가**: 재생목록 삭제, 재생목록 내 곡 제거, 가사 초기화(삭제) 버튼 클릭 시 실수 방지를 위한 확인 다이얼로그를 표시하도록 수정
+
 ## [1.7.0] - 2026-12-13
 
 ### Added

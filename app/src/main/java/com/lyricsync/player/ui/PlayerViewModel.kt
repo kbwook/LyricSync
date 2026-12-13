@@ -74,6 +74,7 @@ data class LyricSyncUiState(
     val appThemeMode: AppThemeMode = AppThemeMode.OBSIDIAN_PRO,
     val playerDisplayMode: PlayerDisplayMode = PlayerDisplayMode.MIXED,
     val autoFetchMetadataAndArt: Boolean = true,
+    val keepScreenOnWhilePlaying: Boolean = true,
     val hasAllFilesAccess: Boolean = false,
 
     val currentTrack: AudioTrack? = null,
@@ -162,6 +163,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 playerDisplayMode = PlayerDisplayMode.fromName(container.libraryPreferences.getPlayerDisplayModeName()),
                 autoSwitchProfileEnabled = container.libraryPreferences.isAutoSwitchOutputProfile(),
                 autoFetchMetadataAndArt = container.libraryPreferences.isAutoFetchMetadataAndArt(),
+                keepScreenOnWhilePlaying = container.libraryPreferences.isKeepScreenOnWhilePlaying(),
                 hasAllFilesAccess = container.audioTagManager.hasAllFilesAccess()
             )
         }
@@ -434,6 +436,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             autoMetadataAttemptedIds.clear()
             _uiState.value.currentTrack?.let { autoEnrichTrackMetadataIfNeeded(it) }
         }
+    }
+
+    fun setKeepScreenOnWhilePlaying(enabled: Boolean) {
+        container.libraryPreferences.setKeepScreenOnWhilePlaying(enabled)
+        _uiState.update { it.copy(keepScreenOnWhilePlaying = enabled) }
     }
 
     /**

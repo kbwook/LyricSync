@@ -67,6 +67,7 @@ fun AppSettingsDialog(
     hasAllFilesAccess: Boolean,
     autoEmbedLyrics: Boolean,
     autoFetchMetadataAndArt: Boolean,
+    keepScreenOnWhilePlaying: Boolean,
     flatFolderView: Boolean,
     autoExcludeRecordings: Boolean,
     onSelectTheme: (AppThemeMode) -> Unit,
@@ -74,6 +75,7 @@ fun AppSettingsDialog(
     onRequestAllFilesAccess: () -> Unit,
     onToggleAutoEmbedLyrics: (Boolean) -> Unit,
     onToggleAutoFetchMetadataAndArt: (Boolean) -> Unit,
+    onToggleKeepScreenOn: (Boolean) -> Unit,
     onToggleFlatFolderView: (Boolean) -> Unit,
     onToggleAutoExcludeRecordings: (Boolean) -> Unit,
     onDismiss: () -> Unit
@@ -222,7 +224,29 @@ fun AppSettingsDialog(
 
                 HorizontalDivider()
 
-                // 5. 폴더 보기 방식
+                // 5. 음악 재생 중 화면 계속 켜기 (끄면 시스템 화면 꺼짐 설정 따름)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("재생 중 화면 계속 켜기", fontWeight = FontWeight.Medium)
+                        Text(
+                            "켜면 음악이 재생되는 동안 화면이 꺼지지 않으며, 끄면 시스템 화면 꺼짐 설정대로 동작합니다.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = keepScreenOnWhilePlaying,
+                        onCheckedChange = onToggleKeepScreenOn
+                    )
+                }
+
+                HorizontalDivider()
+
+                // 6. 폴더 보기 방식
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,

@@ -125,6 +125,7 @@ fun NowPlayingScreen(
     var showSpeedPitchDialog by remember { mutableStateOf(false) }
     var showSleepTimerDialog by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
+    var showResetLyricsConfirm by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -230,7 +231,7 @@ fun NowPlayingScreen(
                                         text = { Text("가사 초기화") },
                                         onClick = {
                                             showMoreMenu = false
-                                            onResetLyrics()
+                                            showResetLyricsConfirm = true
                                         }
                                     )
                                 }
@@ -518,6 +519,27 @@ fun NowPlayingScreen(
             onSaveOffsetToTag = onEmbedLyricsToTag,
             onAdjustFontSize = onAdjustLyricsFontSize,
             onDismiss = { showLyricsSyncDialog = false }
+        )
+    }
+
+    if (showResetLyricsConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetLyricsConfirm = false },
+            title = { Text("가사 초기화") },
+            text = { Text("이 곡의 오디오 파일 태그와 캐시에 저장된 가사를 삭제할까요?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showResetLyricsConfirm = false
+                        onResetLyrics()
+                    }
+                ) {
+                    Text("삭제", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetLyricsConfirm = false }) { Text("취소") }
+            }
         )
     }
 

@@ -18,6 +18,7 @@ class LibraryPreferences(context: Context) {
         private const val KEY_PLAYER_DISPLAY_MODE = "player_display_mode"
         private const val KEY_AUTO_SWITCH_PROFILE = "auto_switch_output_profile"
         private const val KEY_AUTO_FETCH_METADATA_ART = "auto_fetch_metadata_art"
+        private const val KEY_KEEP_SCREEN_ON = "keep_screen_on_while_playing"
     }
 
     fun getExcludedFolders(): Set<String> {
@@ -91,5 +92,14 @@ class LibraryPreferences(context: Context) {
 
     fun setAutoFetchMetadataAndArt(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_AUTO_FETCH_METADATA_ART, enabled).apply()
+    }
+
+    /** 음악 재생 중 화면 계속 켜기 (기본값: true; false면 시스템 화면 꺼짐 설정 따름) */
+    fun isKeepScreenOnWhilePlaying(): Boolean {
+        return prefs.getBoolean(KEY_KEEP_SCREEN_ON, true)
+    }
+
+    fun setKeepScreenOnWhilePlaying(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_KEEP_SCREEN_ON, enabled).apply()
     }
 }

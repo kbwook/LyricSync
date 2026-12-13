@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -26,6 +27,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -73,6 +75,19 @@ private fun LyricSyncRoot(
     val context = LocalContext.current
     val state by vm.uiState.collectAsState()
     val navController = rememberNavController()
+
+    // 음악 재생 중 화면 계속 켜기 (기본 ON; 끄면 시스템 화면 꺼짐 설정 따름)
+    DisposableEffect(state.keepScreenOnWhilePlaying, state.isPlaying) {
+        val activity = context as? Activity
+        if (state.keepScreenOnWhilePlaying && state.isPlaying) {
+            activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose {
+            activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
 
     // Android 11+ '모든 파일 접근 권한(MANAGE_EXTERNAL_STORAGE)' 설정 화면 런처
     val allFilesAccessLauncher = rememberLauncherForActivityResult(
@@ -220,6 +235,7 @@ private fun LyricSyncRoot(
                 onSelectTheme = vm::setAppThemeMode,
                 onSelectDisplayMode = vm::setPlayerDisplayMode,
                 onToggleAutoFetchMetadataAndArt = vm::setAutoFetchMetadataAndArt,
+                onToggleKeepScreenOn = vm::setKeepScreenOnWhilePlaying,
                 onRequestAllFilesAccess = { launchAllFilesAccessSettings() },
                 onExitApp = onExitApp,
                 onRefreshLibrary = vm::loadLibrary,

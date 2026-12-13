@@ -108,6 +108,7 @@ fun LibraryScreen(
     onSelectTheme: (AppThemeMode) -> Unit,
     onSelectDisplayMode: (PlayerDisplayMode) -> Unit,
     onToggleAutoFetchMetadataAndArt: (Boolean) -> Unit,
+    onToggleKeepScreenOn: (Boolean) -> Unit,
     onRequestAllFilesAccess: () -> Unit,
     onExitApp: () -> Unit,
     onRefreshLibrary: () -> Unit,
@@ -133,6 +134,8 @@ fun LibraryScreen(
     var showExcludedFoldersDialog by remember { mutableStateOf(false) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var showAddTracksToPlaylistDialog by remember { mutableStateOf(false) }
+    var pendingDeletePlaylist by remember { mutableStateOf<UserPlaylist?>(null) }
+    var pendingRemovePlaylistTrack by remember { mutableStateOf<Pair<UserPlaylist, AudioTrack>?>(null) }
 
     // 다중 선택 모드 (폴더 + 곡 통합 다중 선택 → 재생목록 추가 / 폴더 전용 숨김)
     var selectionMode by remember { mutableStateOf(false) }
@@ -434,7 +437,7 @@ fun LibraryScreen(
                                         IconButton(onClick = { onExportM3u(pl) }) {
                                             Icon(Icons.Default.FileUpload, contentDescription = "M3U8 내보내기")
                                         }
-                                        IconButton(onClick = { onDeletePlaylist(pl.id) }) {
+                                        IconButton(onClick = { pendingDeletePlaylist = pl }) {
                                             Icon(Icons.Default.DeleteOutline, contentDescription = "삭제")
                                         }
                                     }
@@ -499,7 +502,7 @@ fun LibraryScreen(
                                                 onLongClick = {}
                                             )
                                         }
-                                        IconButton(onClick = { onRemoveTrackFromPlaylist(activePlaylist.id, track.id) }) {
+                                        IconButton(onClick = { pendingRemovePlaylistTrack = activePlaylist to track }) {
                                             Icon(Icons.Default.Close, contentDescription = "목록에서 제거", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }
@@ -788,6 +791,7 @@ fun LibraryScreen(
             hasAllFilesAccess = state.hasAllFilesAccess,
             autoEmbedLyrics = state.autoEmbedLyrics,
             autoFetchMetadataAndArt = state.autoFetchMetadataAndArt,
+            keepScreenOnWhilePlaying = state.keepScreenOnWhilePlaying,
             flatFolderView = state.flatFolderView,
             autoExcludeRecordings = state.autoExcludeRecordings,
             onSelectTheme = onSelectTheme,
@@ -795,9 +799,56 @@ fun LibraryScreen(
             onRequestAllFilesAccess = onRequestAllFilesAccess,
             onToggleAutoEmbedLyrics = onToggleAutoEmbedLyrics,
             onToggleAutoFetchMetadataAndArt = onToggleAutoFetchMetadataAndArt,
+            onToggleKeepScreenOn = onToggleKeepScreenOn,
             onToggleFlatFolderView = onToggleFlatFolderView,
             onToggleAutoExcludeRecordings = onToggleAutoExcludeRecordings,
             onDismiss = { showSettingsDialog = false }
+        )
+    }
+
+    pendingDeletePlaylist?.let { targetPl ->
+        AlertDialog(
+            onDismissRequest = { pendingDeletePlaylist = null },
+            title = { Text("재생목록 삭제") },
+            text = {
+                Text("'${targetPl.name}' 재생목록(${targetPl.trackIds.size}곡)을 삭제할까요?\n기기 내 음원 파일은 삭제되지 않습니다.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDeletePlaylist(targetPl.id)
+                        pendingDeletePlaylist = null
+                    }
+                ) {
+                    Text("삭제", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeletePlaylist = null }) { Text("취소") }
+            }
+        )
+    }
+
+    pendingRemovePlaylistTrack?.let { (targetPl, targetTrack) ->
+        AlertDialog(
+            onDismissRequest = { pendingRemovePlaylistTrack = null },
+            title = { Text("재생목록에서 곡 제거") },
+            text = {
+                Text("'${targetTrack.title}' 곡을 '${targetPl.name}' 재생목록에서 제거할까요?")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onRemoveTrackFromPlaylist(targetPl.id, targetTrack.id)
+                        pendingRemovePlaylistTrack = null
+                    }
+                ) {
+                    Text("제거", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRemovePlaylistTrack = null }) { Text("취소") }
+            }
         )
     }
 
