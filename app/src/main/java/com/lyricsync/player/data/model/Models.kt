@@ -161,6 +161,19 @@ data class BatchProgressState(
     val completedMessage: String? = null
 )
 
+enum class PlayerDisplayMode(val displayName: String, val description: String) {
+    MIXED("혼합 모드", "가사 있으면 가사, 없으면 이퀄라이저"),
+    VISUALIZER("이퀄라이저 모드", "항상 동적 이퀄라이저 표시"),
+    LYRICS("가사 모드", "항상 가사 화면 표시"),
+    MINIMAL("미니멀 모드", "가사·이퀄라이저 없이 음표 표시");
+
+    companion object {
+        fun fromName(name: String?): PlayerDisplayMode {
+            return entries.firstOrNull { it.name == name } ?: MIXED
+        }
+    }
+}
+
 data class DspSettings(
     val enabled: Boolean = false,
     val eqEnabled: Boolean = true,
@@ -175,7 +188,19 @@ data class DspSettings(
     val agcEnabled: Boolean = false,
     val currentTrackReplayGainDb: Float? = null,
     val presetName: String = "Flat"
-)
+) {
+    val hasActiveEq: Boolean
+        get() = bandGainsDb.any { kotlin.math.abs(it) > 0.05f }
+
+    val hasActiveSfx: Boolean
+        get() = xBassLevel > 0.01f ||
+            xWideLevel > 0.01f ||
+            crystalizerLevel > 0.01f ||
+            (reverbPreset != ReverbPreset.OFF && reverbLevel > 0.01f)
+
+    val hasActiveEffects: Boolean
+        get() = hasActiveEq || hasActiveSfx
+}
 
 enum class RepeatMode {
     OFF,

@@ -15,6 +15,8 @@ class LibraryPreferences(context: Context) {
         private const val KEY_AUTO_EMBED_LYRICS = "auto_embed_lyrics"
         private const val KEY_FLAT_FOLDER_VIEW = "flat_folder_view"
         private const val KEY_APP_THEME = "app_theme_mode"
+        private const val KEY_PLAYER_DISPLAY_MODE = "player_display_mode"
+        private const val KEY_AUTO_SWITCH_PROFILE = "auto_switch_output_profile"
     }
 
     fun getExcludedFolders(): Set<String> {
@@ -63,5 +65,21 @@ class LibraryPreferences(context: Context) {
 
     fun setAppThemeName(name: String) {
         prefs.edit().putString(KEY_APP_THEME, name).apply()
+    }
+
+    fun getPlayerDisplayModeName(): String {
+        return prefs.getString(KEY_PLAYER_DISPLAY_MODE, "MIXED") ?: "MIXED"
+    }
+
+    fun setPlayerDisplayModeName(name: String) {
+        prefs.edit().putString(KEY_PLAYER_DISPLAY_MODE, name).apply()
+    }
+
+    fun isAutoSwitchOutputProfile(): Boolean {
+        return prefs.getBoolean(KEY_AUTO_SWITCH_PROFILE, true)
+    }
+
+    fun setAutoSwitchOutputProfile(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_SWITCH_PROFILE, enabled).apply()
     }
 }

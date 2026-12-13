@@ -113,7 +113,8 @@ class DspAudioProcessor : BaseAudioProcessor() {
         val current = settings
 
         val hasReplayGain = current.replayGainEnabled && current.currentTrackReplayGainDb != null
-        val activeAny = current.enabled || hasReplayGain || current.agcEnabled
+        val dspActive = current.hasActiveEffects
+        val activeAny = dspActive || hasReplayGain || current.agcEnabled
 
         if (!activeAny || channelCount < 1) {
             if (visualizerEnabled) {
@@ -129,11 +130,11 @@ class DspAudioProcessor : BaseAudioProcessor() {
         } else 1f
         val useAgc = !hasReplayGain && current.agcEnabled
 
-        val useEq = current.enabled && current.eqEnabled
-        val useBass = current.enabled && current.xBassLevel > 0.01f
-        val useCrystal = current.enabled && current.crystalizerLevel > 0.01f
-        val wideAmount = if (current.enabled) current.xWideLevel.coerceIn(0f, 1f) else 0f
-        val useReverb = current.enabled && current.reverbPreset != ReverbPreset.OFF && current.reverbLevel > 0.01f
+        val useEq = current.hasActiveEq
+        val useBass = current.xBassLevel > 0.01f
+        val useCrystal = current.crystalizerLevel > 0.01f
+        val wideAmount = current.xWideLevel.coerceIn(0f, 1f)
+        val useReverb = current.reverbPreset != ReverbPreset.OFF && current.reverbLevel > 0.01f
         val reverbWet = (current.reverbLevel.coerceIn(0f, 1f) * 0.45f)
 
         synchronized(lock) {

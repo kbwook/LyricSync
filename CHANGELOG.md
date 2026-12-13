@@ -5,6 +5,20 @@ All notable changes to **LyricSync** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.0] - 2026-12-13
+
+### Added
+- **플레이어 화면 표시 모드 4종 옵션**: 환경 설정에서 `혼합 모드`(기본: 가사/이퀄라이저 자동 전환), `이퀄라이저 모드`, `가사 모드`, `미니멀 모드`(음표 표시) 선택 및 상단 버튼으로 빠른 전환 지원
+
+### Changed
+- **출력 기기 프로파일 단일 통합**: `출력 장치 변경 시 설정된 프로파일로 자동 전환`(기본 ON) 단일 스위치로 통합해 스피커/유선/USB/블루투스 기기별 설정을 자동 저장·적용
+- **이퀄라이저 & 음장 메뉴 단순화 및 DSP 자동 ON/OFF**:
+  - 수동 마스터 DSP 스위치를 제거하고 `EQ 프리셋 & 이퀄라이저` 또는 `LyricSync 음장효과` 사용 시 자동 활성화, 미사용(Flat/0%) 시 자동 바이패스
+  - ReplayGain과 AGC를 배타적 3단 선택(`끄기` / `ReplayGain` / `자동 평준화`)으로 단순화
+
+### Fixed
+- **자켓 이미지 없는 음원의 빈 사각형 표시 수정**: MediaStore 더미 앨범아트 로드 실패 시에도 테마 포인트 컬러 그라데이션 + 음표 심볼 아이콘이 항상 표시되도록 `AlbumArtBox` 공통 컴포넌트 적용
+
 ## [1.5.1] - 2026-12-12
 
 ### Fixed

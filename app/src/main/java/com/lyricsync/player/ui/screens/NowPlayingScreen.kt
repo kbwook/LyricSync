@@ -81,6 +81,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.request.SuccessResult
 import com.lyricsync.player.data.model.LyricsCandidate
+import com.lyricsync.player.data.model.PlayerDisplayMode
 import com.lyricsync.player.data.model.RepeatMode
 import com.lyricsync.player.ui.LyricSyncUiState
 import kotlinx.coroutines.Dispatchers
@@ -115,11 +116,9 @@ fun NowPlayingScreen(
     onEmbedLyricsToTag: () -> Unit,
     onResetLyrics: () -> Unit,
     onAdjustLyricsFontSize: (Float) -> Unit,
-    onApplyEqPreset: (String) -> Unit
+    onCycleDisplayMode: () -> Unit
 ) {
-    val context = LocalContext.current
     val track = state.currentTrack
-    var showLyricsMode by remember { mutableStateOf(true) }
     var showLyricsSearchDialog by remember { mutableStateOf(false) }
     var showLyricsEditDialog by remember { mutableStateOf(false) }
     var showLyricsSyncDialog by remember { mutableStateOf(false) }
@@ -163,18 +162,22 @@ fun NowPlayingScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { showLyricsMode = !showLyricsMode }) {
+                    IconButton(onClick = onCycleDisplayMode) {
                         Icon(
                             Icons.Default.Lyrics,
-                            contentDescription = "가사 전환",
-                            tint = if (showLyricsMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                            contentDescription = "화면 표시 모드 전환",
+                            tint = if (state.playerDisplayMode == PlayerDisplayMode.MIXED || state.playerDisplayMode == PlayerDisplayMode.LYRICS) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            }
                         )
                     }
                     IconButton(onClick = onOpenEqualizer) {
                         Icon(
                             Icons.Default.Equalizer,
                             contentDescription = "이퀄라이저",
-                            tint = if (state.dspSettings.enabled) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface
+                            tint = if (state.dspSettings.hasActiveEffects) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                         )
                     }
                     if (track != null) {
@@ -265,98 +268,118 @@ fun NowPlayingScreen(
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
-            // 중앙 영역: DDMusic 싱크 가사 뷰 OR 제스처 지원 앨범아트 뷰
+            // 중앙 영역: 선택된 플레이어 화면 표시 모드 (혼합 / 이퀄라이저 / 가사 / 미니멀 음표)
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
             ) {
-                if (showLyricsMode) {
-                    LyricsPanel(
-                        track = track,
-                        lyrics = state.lyrics,
-                        isLoading = state.isLoadingLyrics,
-                        isPlaying = state.isPlaying,
-                        positionMs = state.positionMs,
-                        fontSizeSp = state.lyricsFontSizeSp,
-                        dspSettings = state.dspSettings,
-                        onSeekTo = onSeekTo,
-                        onApplyEqPreset = onApplyEqPreset,
-                        onOpenEqualizer = onOpenEqualizer
-                    )
-                } else {
-                    var dragTotal by remember { mutableFloatStateOf(0f) }
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .pointerInput(track.id) {
-                                detectTapGestures(
-                                    onDoubleTap = { onTogglePlayPause() }
-                                )
-                            }
-                            .pointerInput(track.id) {
-                                detectHorizontalDragGestures(
-                                    onDragStart = { dragTotal = 0f },
-                                    onHorizontalDrag = { _, dragAmount -> dragTotal += dragAmount },
-                                    onDragEnd = {
-                                        if (dragTotal < -120f) onSkipNext()
-                                        else if (dragTotal > 120f) onSkipPrev()
-                                    }
-                                )
-                            },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(0.76f)
-                                .aspectRatio(1f)
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (track.albumArtUri != null) {
-                                AsyncImage(
-                                    model = track.albumArtUri,
-                                    contentDescription = track.album,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            } else {
-                                Icon(
-                                    Icons.Default.MusicNote,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(96.dp),
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(16.dp))
-                        Text(
-                            text = track.title,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "${track.artist} · ${track.album}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        AudioVisualizerView(
+                when (state.playerDisplayMode) {
+                    PlayerDisplayMode.MIXED -> {
+                        LyricsPanel(
+                            track = track,
+                            lyrics = state.lyrics,
+                            isLoading = state.isLoadingLyrics,
                             isPlaying = state.isPlaying,
-                            modifier = Modifier.padding(horizontal = 8.dp)
+                            positionMs = state.positionMs,
+                            fontSizeSp = state.lyricsFontSizeSp,
+                            showVisualizerWhenEmpty = true,
+                            onSeekTo = onSeekTo
                         )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "더블 탭: 재생/정지 · 좌우 스와이프: 곡 전환",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                    }
+
+                    PlayerDisplayMode.LYRICS -> {
+                        LyricsPanel(
+                            track = track,
+                            lyrics = state.lyrics,
+                            isLoading = state.isLoadingLyrics,
+                            isPlaying = state.isPlaying,
+                            positionMs = state.positionMs,
+                            fontSizeSp = state.lyricsFontSizeSp,
+                            showVisualizerWhenEmpty = false,
+                            onSeekTo = onSeekTo
                         )
+                    }
+
+                    PlayerDisplayMode.VISUALIZER -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = track.title,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = track.artist,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(28.dp))
+                            AudioVisualizerView(
+                                isPlaying = state.isPlaying,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(260.dp)
+                            )
+                        }
+                    }
+
+                    PlayerDisplayMode.MINIMAL -> {
+                        var dragTotal by remember { mutableFloatStateOf(0f) }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .pointerInput(track.id) {
+                                    detectTapGestures(onDoubleTap = { onTogglePlayPause() })
+                                }
+                                .pointerInput(track.id) {
+                                    detectHorizontalDragGestures(
+                                        onDragStart = { dragTotal = 0f },
+                                        onHorizontalDrag = { _, dragAmount -> dragTotal += dragAmount },
+                                        onDragEnd = {
+                                            if (dragTotal < -120f) onSkipNext()
+                                            else if (dragTotal > 120f) onSkipPrev()
+                                        }
+                                    )
+                                },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            AlbumArtBox(
+                                albumArtUri = track.albumArtUri,
+                                contentDescription = track.album,
+                                iconSize = 88.dp,
+                                cornerRadius = 24.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth(0.72f)
+                                    .aspectRatio(1f)
+                            )
+                            Spacer(Modifier.height(18.dp))
+                            Text(
+                                text = track.title,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${track.artist} · ${track.album}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }

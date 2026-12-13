@@ -75,10 +75,8 @@ fun LyricsPanel(
     isPlaying: Boolean,
     positionMs: Long,
     fontSizeSp: Float,
-    dspSettings: DspSettings,
+    showVisualizerWhenEmpty: Boolean,
     onSeekTo: (Long) -> Unit,
-    onApplyEqPreset: (String) -> Unit,
-    onOpenEqualizer: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val activeIndex = remember(lyrics.lines, positionMs, lyrics.offsetMs) {
@@ -107,36 +105,47 @@ fun LyricsPanel(
             }
 
             lyrics.isEmpty -> {
-                // 가사가 없을 때는 설정 버튼 없이 순수한 동적 주파수 이퀄라이저 시각화만 깔끔하게 표시
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text(
-                        text = track.title,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = track.artist,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(Modifier.height(28.dp))
-                    AudioVisualizerView(
-                        isPlaying = isPlaying,
+                if (showVisualizerWhenEmpty) {
+                    // 혼합 모드: 가사 없을 시 순수 동적 이퀄라이저 시각화 표시
+                    Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(260.dp)
-                    )
+                            .fillMaxSize()
+                            .padding(horizontal = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = track.title,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = track.artist,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(28.dp))
+                        AudioVisualizerView(
+                            isPlaying = isPlaying,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(260.dp)
+                        )
+                    }
+                } else {
+                    // 가사 전용 모드: 가사 없음 안내만 깔끔하게 표시
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "가사가 없습니다",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
 

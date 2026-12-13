@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -49,12 +50,10 @@ fun EqualizerScreen(
     settings: DspSettings,
     outputDevice: AudioOutputDevice,
     autoSwitchProfile: Boolean,
-    separateBtProfiles: Boolean,
     transitionSettings: PlaybackTransitionSettings,
     onUpdateSettings: ((DspSettings) -> DspSettings) -> Unit,
     onApplyPreset: (String) -> Unit,
     onToggleAutoSwitchProfile: (Boolean) -> Unit,
-    onToggleSeparateBtProfiles: (Boolean) -> Unit,
     onUpdateTransitionSettings: ((PlaybackTransitionSettings) -> PlaybackTransitionSettings) -> Unit,
     onBack: () -> Unit
 ) {
@@ -71,6 +70,13 @@ fun EqualizerScreen(
         AudioOutputType.SPEAKER -> Icons.Default.Speaker
     }
 
+    // 배타적 음량 평준화 모드: 0=끄기, 1=ReplayGain, 2=자동 평준화(RG+AGC)
+    val volumeNormMode = when {
+        settings.agcEnabled -> 2
+        settings.replayGainEnabled -> 1
+        else -> 0
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -84,16 +90,18 @@ fun EqualizerScreen(
                     IconButton(onClick = {
                         onUpdateSettings {
                             DspSettings(
-                                enabled = it.enabled,
+                                enabled = false,
                                 eqEnabled = true,
                                 is20Band = it.is20Band,
                                 bandGainsDb = List(freqs.size) { 0f },
+                                replayGainEnabled = it.replayGainEnabled,
+                                agcEnabled = it.agcEnabled,
                                 currentTrackReplayGainDb = it.currentTrackReplayGainDb,
                                 presetName = "Flat"
                             )
                         }
                     }) {
-                        Icon(Icons.Default.Refresh, contentDescription = "현재 프로파일 초기화")
+                        Icon(Icons.Default.Refresh, contentDescription = "모든 EQ/음장 초기화")
                     }
                 }
             )
@@ -103,20 +111,21 @@ fun EqualizerScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 1. 출력 기기별 음장 프로파일 카드 (jetAudio+ 시그니처)
+            // 1. 출력 장치 프로파일 (단일 통합 옵션)
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(deviceIcon, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                        Icon(deviceIcon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Column {
-                            Text("현재 출력 기기 프로파일", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                            Text("현재 연결된 출력 장치", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                             Text(outputDevice.displayName, fontWeight = FontWeight.Bold)
                         }
                     }
@@ -126,92 +135,127 @@ fun EqualizerScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("출력 기기 변경 시 프로파일 자동 전환", style = MaterialTheme.typography.bodySmall)
-                        Switch(checked = autoSwitchProfile, onCheckedChange = onToggleAutoSwitchProfile)
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("블루투스 기기마다 개별 프로파일 저장", style = MaterialTheme.typography.bodySmall)
-                        Switch(checked = separateBtProfiles, onCheckedChange = onToggleSeparateBtProfiles)
-                    }
-                }
-            }
-
-            // 2. 마스터 음장 & 20밴드 토글
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text("LyricSync 음장 엔진 (DSP)", fontWeight = FontWeight.Bold)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("출력 장치 변경 시 설정된 프로파일로 자동 전환", style = MaterialTheme.typography.bodyMedium)
                             Text(
-                                "Biquad EQ · X-Bass · X-Wide · Crystalizer · Reverb",
+                                "스피커, 유선 이어폰, 블루투스 기기별로 설정을 자동 저장·적용합니다.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Switch(
-                            checked = settings.enabled,
-                            onCheckedChange = { enabled -> onUpdateSettings { it.copy(enabled = enabled) } }
-                        )
+                        Switch(checked = autoSwitchProfile, onCheckedChange = onToggleAutoSwitchProfile)
                     }
+                }
+            }
 
+            // 2. EQ 프리셋 & 그래픽 이퀄라이저 (사용 시 DSP 자동 ON, Flat 시 자동 OFF)
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("20밴드 확장 이퀄라이저", style = MaterialTheme.typography.bodyMedium)
-                        Switch(
-                            checked = settings.is20Band,
-                            onCheckedChange = { is20 ->
-                                onUpdateSettings { cur ->
-                                    val targetSize = if (is20) 20 else 10
-                                    cur.copy(
-                                        is20Band = is20,
-                                        bandGainsDb = List(targetSize) { idx ->
-                                            cur.bandGainsDb.getOrElse(if (is20) idx / 2 else idx * 2) { 0f }
-                                        },
-                                        presetName = "Custom"
-                                    )
+                        Text("EQ 프리셋 & 이퀄라이저", fontWeight = FontWeight.Bold)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text("20밴드", style = MaterialTheme.typography.labelMedium)
+                            Switch(
+                                checked = settings.is20Band,
+                                onCheckedChange = { is20 ->
+                                    onUpdateSettings { cur ->
+                                        val targetSize = if (is20) 20 else 10
+                                        cur.copy(
+                                            is20Band = is20,
+                                            bandGainsDb = List(targetSize) { idx ->
+                                                cur.bandGainsDb.getOrElse(if (is20) idx / 2 else idx * 2) { 0f }
+                                            },
+                                            presetName = if (cur.hasActiveEq) "Custom" else "Flat"
+                                        )
+                                    }
                                 }
-                            }
-                        )
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        DspAudioProcessor.PRESETS_10_BAND.keys.forEach { preset ->
+                            FilterChip(
+                                selected = settings.presetName == preset,
+                                onClick = { onApplyPreset(preset) },
+                                label = { Text(preset) }
+                            )
+                        }
+                    }
+
+                    freqs.forEachIndexed { idx, hz ->
+                        val gain = settings.bandGainsDb.getOrElse(idx) { 0f }
+                        val label = if (hz >= 1000f) {
+                            val khz = hz / 1000f
+                            if (khz % 1f == 0f) "${khz.toInt()}kHz" else "%.1fkHz".format(khz)
+                        } else {
+                            "${hz.toInt()}Hz"
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(0.22f))
+                            Slider(
+                                value = gain,
+                                onValueChange = { newGain ->
+                                    onUpdateSettings { cur ->
+                                        val list = MutableList(freqs.size) { i -> cur.bandGainsDb.getOrElse(i) { 0f } }
+                                        list[idx] = newGain
+                                        cur.copy(
+                                            eqEnabled = true,
+                                            bandGainsDb = list,
+                                            presetName = "Custom"
+                                        )
+                                    }
+                                },
+                                valueRange = -12f..12f,
+                                modifier = Modifier.weight(0.60f)
+                            )
+                            Text("%+.1fdB".format(gain), style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(0.18f))
+                        }
                     }
                 }
             }
 
-            // 3. 제트오디오 스타일 음장효과 (X-Bass / X-Wide / Crystalizer / Reverb)
+            // 3. LyricSync 음장효과 (독립 공간·음색 효과, 사용 시 DSP 자동 ON)
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("제트오디오 스타일 음장효과", fontWeight = FontWeight.Bold)
+                    Text("LyricSync 음장효과", fontWeight = FontWeight.Bold)
 
                     EffectSliderRow(
                         label = "X-Bass (저음 강화)",
                         value = settings.xBassLevel,
-                        onValueChange = { v -> onUpdateSettings { it.copy(enabled = true, xBassLevel = v) } }
+                        onValueChange = { v -> onUpdateSettings { it.copy(xBassLevel = v) } }
                     )
 
                     EffectSliderRow(
                         label = "X-Wide (스테레오 확장)",
                         value = settings.xWideLevel,
-                        onValueChange = { v -> onUpdateSettings { it.copy(enabled = true, xWideLevel = v) } }
+                        onValueChange = { v -> onUpdateSettings { it.copy(xWideLevel = v) } }
                     )
 
                     EffectSliderRow(
                         label = "Crystalizer (고역 선명도)",
                         value = settings.crystalizerLevel,
-                        onValueChange = { v -> onUpdateSettings { it.copy(enabled = true, crystalizerLevel = v) } }
+                        onValueChange = { v -> onUpdateSettings { it.copy(crystalizerLevel = v) } }
                     )
 
-                    Text("Reverb (공간 잔향 모드)", style = MaterialTheme.typography.labelMedium)
+                    Text("Reverb (공간 잔향)", style = MaterialTheme.typography.labelMedium)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -224,9 +268,12 @@ fun EqualizerScreen(
                                 onClick = {
                                     onUpdateSettings {
                                         it.copy(
-                                            enabled = if (preset != ReverbPreset.OFF) true else it.enabled,
                                             reverbPreset = preset,
-                                            reverbLevel = if (preset != ReverbPreset.OFF && it.reverbLevel < 0.1f) 0.45f else it.reverbLevel
+                                            reverbLevel = when {
+                                                preset == ReverbPreset.OFF -> 0f
+                                                it.reverbLevel < 0.1f -> 0.45f
+                                                else -> it.reverbLevel
+                                            }
                                         )
                                     }
                                 },
@@ -239,47 +286,48 @@ fun EqualizerScreen(
                         EffectSliderRow(
                             label = "Reverb 잔향 강도",
                             value = settings.reverbLevel,
-                            onValueChange = { v -> onUpdateSettings { it.copy(enabled = true, reverbLevel = v) } }
+                            onValueChange = { v -> onUpdateSettings { it.copy(reverbLevel = v) } }
                         )
                     }
                 }
             }
 
-            // 4. ReplayGain · AGC · 크로스페이드 / 페이드 인·아웃
+            // 4. 음량 평준화 (배타적 3단 선택) & 트랙 전환
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("음량 평준화 & 트랙 전환", fontWeight = FontWeight.Bold)
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("ReplayGain 태그 적용", style = MaterialTheme.typography.bodyMedium)
-                            val rgInfo = settings.currentTrackReplayGainDb?.let { "현재 트랙: %+.1f dB".format(it) }
-                                ?: "현재 트랙에 ReplayGain 태그 없음"
-                            Text(rgInfo, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("음량 평준화 모드", style = MaterialTheme.typography.bodyMedium)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = volumeNormMode == 0,
+                                onClick = { onUpdateSettings { it.copy(replayGainEnabled = false, agcEnabled = false) } },
+                                label = { Text("끄기") }
+                            )
+                            FilterChip(
+                                selected = volumeNormMode == 1,
+                                onClick = { onUpdateSettings { it.copy(replayGainEnabled = true, agcEnabled = false) } },
+                                label = { Text("ReplayGain") }
+                            )
+                            FilterChip(
+                                selected = volumeNormMode == 2,
+                                onClick = { onUpdateSettings { it.copy(replayGainEnabled = true, agcEnabled = true) } },
+                                label = { Text("자동 평준화 (RG+AGC)") }
+                            )
                         }
-                        Switch(
-                            checked = settings.replayGainEnabled,
-                            onCheckedChange = { v -> onUpdateSettings { it.copy(replayGainEnabled = v) } }
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("AGC (자동 이득 조절)", style = MaterialTheme.typography.bodyMedium)
-                            Text("ReplayGain 정보가 없을 때 트랙 음량을 자동 평준화", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (volumeNormMode >= 1 && settings.currentTrackReplayGainDb != null) {
+                            Text(
+                                text = "현재 트랙 ReplayGain: %+.1f dB".format(settings.currentTrackReplayGainDb),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                        Switch(
-                            checked = settings.agcEnabled,
-                            onCheckedChange = { v -> onUpdateSettings { it.copy(agcEnabled = v) } }
-                        )
                     }
 
                     Row(
@@ -301,7 +349,7 @@ fun EqualizerScreen(
                                 if (transitionSettings.crossfadeSeconds == 0) "Gapless (끊김 없음)"
                                 else "${transitionSettings.crossfadeSeconds}초",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.secondary
+                                color = MaterialTheme.colorScheme.primary
                             )
                         }
                         Slider(
@@ -315,75 +363,7 @@ fun EqualizerScreen(
                     }
                 }
             }
-
-            // 5. 프리셋 선택 칩
-            Text("EQ 프리셋", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                DspAudioProcessor.PRESETS_10_BAND.keys.forEach { preset ->
-                    FilterChip(
-                        selected = settings.presetName == preset,
-                        onClick = { onApplyPreset(preset) },
-                        label = { Text(preset) }
-                    )
-                }
-            }
-
-            // 6. 밴드별 슬라이더
-            Text(
-                text = if (settings.is20Band) "20밴드 그래픽 이퀄라이저 (-12dB ~ +12dB)" else "10밴드 그래픽 이퀄라이저 (-12dB ~ +12dB)",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold
-            )
-
-            freqs.forEachIndexed { idx, hz ->
-                val gain = settings.bandGainsDb.getOrElse(idx) { 0f }
-                val label = if (hz >= 1000f) {
-                    val khz = hz / 1000f
-                    if (khz % 1f == 0f) "${khz.toInt()}kHz" else "%.1fkHz".format(khz)
-                } else {
-                    "${hz.toInt()}Hz"
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.weight(0.22f)
-                    )
-                    Slider(
-                        value = gain,
-                        onValueChange = { newGain ->
-                            onUpdateSettings { cur ->
-                                val list = MutableList(freqs.size) { i -> cur.bandGainsDb.getOrElse(i) { 0f } }
-                                list[idx] = newGain
-                                cur.copy(
-                                    enabled = true,
-                                    eqEnabled = true,
-                                    bandGainsDb = list,
-                                    presetName = "Custom"
-                                )
-                            }
-                        },
-                        valueRange = -12f..12f,
-                        modifier = Modifier.weight(0.60f)
-                    )
-                    Text(
-                        text = "%+.1fdB".format(gain),
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.weight(0.18f)
-                    )
-                }
-            }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(16.dp))
         }
     }
 }

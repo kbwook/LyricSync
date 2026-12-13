@@ -211,6 +211,7 @@ private fun LyricSyncRoot(
                 onToggleAutoEmbedLyrics = vm::setAutoEmbedLyrics,
                 onToggleFlatFolderView = vm::setFlatFolderView,
                 onSelectTheme = vm::setAppThemeMode,
+                onSelectDisplayMode = vm::setPlayerDisplayMode,
                 onRequestAllFilesAccess = { launchAllFilesAccessSettings() },
                 onExitApp = onExitApp,
                 onRefreshLibrary = vm::loadLibrary,
@@ -266,7 +267,7 @@ private fun LyricSyncRoot(
                 onEmbedLyricsToTag = vm::bakeOffsetAndEmbedLyrics,
                 onResetLyrics = vm::resetLyrics,
                 onAdjustLyricsFontSize = vm::adjustLyricsFontSize,
-                onApplyEqPreset = vm::applyEqPreset
+                onCycleDisplayMode = vm::cyclePlayerDisplayMode
             )
         }
 
@@ -275,12 +276,10 @@ private fun LyricSyncRoot(
                 settings = state.dspSettings,
                 outputDevice = state.currentOutputDevice,
                 autoSwitchProfile = state.autoSwitchProfileEnabled,
-                separateBtProfiles = state.separateBluetoothProfiles,
                 transitionSettings = state.transitionSettings,
                 onUpdateSettings = vm::updateDspSettings,
                 onApplyPreset = vm::applyEqPreset,
                 onToggleAutoSwitchProfile = vm::setAutoSwitchProfile,
-                onToggleSeparateBtProfiles = vm::setSeparateBluetoothProfiles,
                 onUpdateTransitionSettings = vm::updateTransitionSettings,
                 onBack = { navController.popBackStack() }
             )

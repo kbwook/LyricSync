@@ -31,6 +31,7 @@ import com.lyricsync.player.data.model.LyricsDocument
 import com.lyricsync.player.data.model.LyricsSource
 import com.lyricsync.player.data.model.MetadataCandidate
 import com.lyricsync.player.data.model.PlaybackTransitionSettings
+import com.lyricsync.player.data.model.PlayerDisplayMode
 import com.lyricsync.player.data.model.RepeatMode
 import com.lyricsync.player.data.model.SleepTimerState
 import com.lyricsync.player.data.model.TagWriteResult
@@ -71,6 +72,7 @@ data class LyricSyncUiState(
     val autoEmbedLyrics: Boolean = true,
     val flatFolderView: Boolean = false,
     val appThemeMode: AppThemeMode = AppThemeMode.OBSIDIAN_PRO,
+    val playerDisplayMode: PlayerDisplayMode = PlayerDisplayMode.MIXED,
     val hasAllFilesAccess: Boolean = false,
 
     val currentTrack: AudioTrack? = null,
@@ -155,6 +157,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 autoEmbedLyrics = container.libraryPreferences.isAutoEmbedLyrics(),
                 flatFolderView = container.libraryPreferences.isFlatFolderView(),
                 appThemeMode = AppThemeMode.fromName(container.libraryPreferences.getAppThemeName()),
+                playerDisplayMode = PlayerDisplayMode.fromName(container.libraryPreferences.getPlayerDisplayModeName()),
+                autoSwitchProfileEnabled = container.libraryPreferences.isAutoSwitchOutputProfile(),
                 hasAllFilesAccess = container.audioTagManager.hasAllFilesAccess()
             )
         }
@@ -428,6 +432,18 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun setAppThemeMode(mode: AppThemeMode) {
         container.libraryPreferences.setAppThemeName(mode.name)
         _uiState.update { it.copy(appThemeMode = mode) }
+    }
+
+    fun setPlayerDisplayMode(mode: PlayerDisplayMode) {
+        container.libraryPreferences.setPlayerDisplayModeName(mode.name)
+        _uiState.update { it.copy(playerDisplayMode = mode) }
+    }
+
+    fun cyclePlayerDisplayMode() {
+        val entries = PlayerDisplayMode.entries
+        val next = entries[(entries.indexOf(_uiState.value.playerDisplayMode) + 1) % entries.size]
+        setPlayerDisplayMode(next)
+        showMessage("화면 모드: ${next.displayName}")
     }
 
     fun refreshAllFilesAccess() {
@@ -914,15 +930,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    // ==================== jetAudio+ 스타일 음장(DSP) & 프로파일 & 전환 설정 ====================
+    // ==================== 음장(DSP) & 출력 기기별 프로파일 자동 전환 ====================
 
     fun updateDspSettings(transform: (DspSettings) -> DspSettings) {
-        val next = transform(_uiState.value.dspSettings)
+        val rawNext = transform(_uiState.value.dspSettings)
+        // EQ 또는 음장효과가 하나라도 활성화된 경우에만 DSP 엔진 자동 ON
+        val next = rawNext.copy(enabled = rawNext.hasActiveEffects)
         DspEngineHolder.applySettings(next)
         _uiState.update { it.copy(dspSettings = next) }
-        val activeDevice = _uiState.value.currentOutputDevice
-        viewModelScope.launch {
-            container.sfxProfileManager.saveProfile(activeDevice, next)
+        if (_uiState.value.autoSwitchProfileEnabled) {
+            val activeDevice = _uiState.value.currentOutputDevice
+            viewModelScope.launch {
+                container.sfxProfileManager.saveProfile(activeDevice, next)
+            }
         }
     }
 
@@ -930,7 +950,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val gains = DspAudioProcessor.PRESETS_10_BAND[presetName] ?: return
         updateDspSettings {
             it.copy(
-                enabled = true,
                 eqEnabled = true,
                 is20Band = false,
                 bandGainsDb = gains,
@@ -940,7 +959,20 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setAutoSwitchProfile(enabled: Boolean) {
-        _uiState.update { it.copy(autoSwitchProfileEnabled = enabled) }
+        container.libraryPreferences.setAutoSwitchOutputProfile(enabled)
+        container.sfxProfileManager.separateBluetoothProfiles = true
+        _uiState.update { it.copy(autoSwitchProfileEnabled = enabled, separateBluetoothProfiles = true) }
+        if (enabled) {
+            val device = container.sfxProfileManager.detectCurrentOutputDevice()
+            _uiState.update { it.copy(currentOutputDevice = device) }
+            viewModelScope.launch {
+                val loaded = container.sfxProfileManager.loadProfile(device)
+                    .copy(currentTrackReplayGainDb = _uiState.value.dspSettings.currentTrackReplayGainDb)
+                val synced = loaded.copy(enabled = loaded.hasActiveEffects)
+                DspEngineHolder.applySettings(synced)
+                _uiState.update { it.copy(dspSettings = synced) }
+            }
+        }
     }
 
     fun setSeparateBluetoothProfiles(enabled: Boolean) {

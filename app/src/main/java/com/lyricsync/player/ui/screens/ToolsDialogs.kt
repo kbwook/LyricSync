@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.lyricsync.player.data.model.AudioTrack
+import com.lyricsync.player.data.model.PlayerDisplayMode
 import com.lyricsync.player.data.model.UserPlaylist
 import com.lyricsync.player.ui.theme.AppThemeMode
 
@@ -62,11 +63,13 @@ import com.lyricsync.player.ui.theme.AppThemeMode
 @Composable
 fun AppSettingsDialog(
     currentTheme: AppThemeMode,
+    currentDisplayMode: PlayerDisplayMode,
     hasAllFilesAccess: Boolean,
     autoEmbedLyrics: Boolean,
     flatFolderView: Boolean,
     autoExcludeRecordings: Boolean,
     onSelectTheme: (AppThemeMode) -> Unit,
+    onSelectDisplayMode: (PlayerDisplayMode) -> Unit,
     onRequestAllFilesAccess: () -> Unit,
     onToggleAutoEmbedLyrics: (Boolean) -> Unit,
     onToggleFlatFolderView: (Boolean) -> Unit,
@@ -142,7 +145,33 @@ fun AppSettingsDialog(
 
                 HorizontalDivider()
 
-                // 2. 팝업 없는 자동 태그/가사 쓰기 권한 (Android 11+ MANAGE_EXTERNAL_STORAGE)
+                // 2. 플레이어 화면 표시 모드 (4종)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("플레이어 화면 표시 모드", fontWeight = FontWeight.SemiBold)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        PlayerDisplayMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = currentDisplayMode == mode,
+                                onClick = { onSelectDisplayMode(mode) },
+                                label = { Text(mode.displayName, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+                    Text(
+                        text = currentDisplayMode.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                HorizontalDivider()
+
+                // 3. 팝업 없는 자동 태그/가사 쓰기 권한 (Android 11+ MANAGE_EXTERNAL_STORAGE)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,

@@ -1,12 +1,16 @@
 package com.lyricsync.player.ui.screens
 
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
+import com.lyricsync.player.data.model.PlayerDisplayMode
 import com.lyricsync.player.ui.theme.AppThemeMode
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -102,6 +106,7 @@ fun LibraryScreen(
     onToggleAutoEmbedLyrics: (Boolean) -> Unit,
     onToggleFlatFolderView: (Boolean) -> Unit,
     onSelectTheme: (AppThemeMode) -> Unit,
+    onSelectDisplayMode: (PlayerDisplayMode) -> Unit,
     onRequestAllFilesAccess: () -> Unit,
     onExitApp: () -> Unit,
     onRefreshLibrary: () -> Unit,
@@ -774,11 +779,13 @@ fun LibraryScreen(
     if (showSettingsDialog) {
         AppSettingsDialog(
             currentTheme = state.appThemeMode,
+            currentDisplayMode = state.playerDisplayMode,
             hasAllFilesAccess = state.hasAllFilesAccess,
             autoEmbedLyrics = state.autoEmbedLyrics,
             flatFolderView = state.flatFolderView,
             autoExcludeRecordings = state.autoExcludeRecordings,
             onSelectTheme = onSelectTheme,
+            onSelectDisplayMode = onSelectDisplayMode,
             onRequestAllFilesAccess = onRequestAllFilesAccess,
             onToggleAutoEmbedLyrics = onToggleAutoEmbedLyrics,
             onToggleFlatFolderView = onToggleFlatFolderView,
@@ -956,24 +963,13 @@ private fun TrackRow(
             Checkbox(checked = isSelected, onCheckedChange = { onClick() })
         }
 
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-            contentAlignment = Alignment.Center
-        ) {
-            if (track.albumArtUri != null) {
-                AsyncImage(
-                    model = track.albumArtUri,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Icon(Icons.Default.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            }
-        }
+        AlbumArtBox(
+            albumArtUri = track.albumArtUri,
+            contentDescription = track.album,
+            iconSize = 24.dp,
+            cornerRadius = 10.dp,
+            modifier = Modifier.size(48.dp)
+        )
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -1054,24 +1050,13 @@ private fun MiniPlayerBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center
-            ) {
-                if (track.albumArtUri != null) {
-                    AsyncImage(
-                        model = track.albumArtUri,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Icon(Icons.Default.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                }
-            }
+            AlbumArtBox(
+                albumArtUri = track.albumArtUri,
+                contentDescription = track.album,
+                iconSize = 22.dp,
+                cornerRadius = 8.dp,
+                modifier = Modifier.size(44.dp)
+            )
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(track.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1090,6 +1075,47 @@ private fun MiniPlayerBar(
             IconButton(onClick = onSkipNext) {
                 Icon(Icons.Default.SkipNext, contentDescription = "다음 곡")
             }
+        }
+    }
+}
+
+/**
+ * 자켓 이미지가 없거나 MediaStore 더미 URI 로드 실패 시에도
+ * 음원을 상징하는 세련된 음표 아이콘이 항상 선명하게 표시되는 공통 앨범아트 박스.
+ */
+@Composable
+fun AlbumArtBox(
+    albumArtUri: Uri?,
+    contentDescription: String?,
+    iconSize: Dp,
+    cornerRadius: Dp,
+    modifier: Modifier = Modifier
+) {
+    val bgBrush = Brush.linearGradient(
+        colors = listOf(
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
+            MaterialTheme.colorScheme.surfaceVariant
+        )
+    )
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(bgBrush),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Default.MusicNote,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(iconSize)
+        )
+        if (albumArtUri != null) {
+            AsyncImage(
+                model = albumArtUri,
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
         }
     }
 }
