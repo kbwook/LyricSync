@@ -219,6 +219,7 @@ private fun LyricSyncRoot(
                 onToggleFlatFolderView = vm::setFlatFolderView,
                 onSelectTheme = vm::setAppThemeMode,
                 onSelectDisplayMode = vm::setPlayerDisplayMode,
+                onToggleAutoFetchMetadataAndArt = vm::setAutoFetchMetadataAndArt,
                 onRequestAllFilesAccess = { launchAllFilesAccessSettings() },
                 onExitApp = onExitApp,
                 onRefreshLibrary = vm::loadLibrary,

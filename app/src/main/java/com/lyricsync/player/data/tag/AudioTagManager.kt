@@ -3,6 +3,7 @@ package com.lyricsync.player.data.tag
 import android.app.RecoverableSecurityException
 import android.content.Context
 import android.media.MediaScannerConnection
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
@@ -142,32 +143,134 @@ class AudioTagManager(private val context: Context) {
         .build()
 
     /**
+     * 오디오 파일 태그에 실제 앨범 자켓 이미지가 임베딩되어 있는지 확인합니다.
+     */
+    suspend fun hasEmbeddedArtwork(track: AudioTrack): Boolean = withContext(Dispatchers.IO) {
+        val ext = track.displayName.substringAfterLast('.', "").lowercase()
+        if (ext !in SUPPORTED_EXTENSIONS) return@withContext false
+
+        var tempFile: File? = null
+        try {
+            val fileToRead = resolveReadableFile(track, ext) { tempFile = it }
+                ?: return@withContext false
+            val tag = AudioFileIO.read(fileToRead).tag
+            tag?.firstArtwork?.binaryData?.isNotEmpty() == true
+        } catch (_: Exception) {
+            false
+        } finally {
+            tempFile?.delete()
+        }
+    }
+
+    /**
+     * 로컬에 캐시된 고해상도 앨범 아트 파일 URI를 반환합니다 (없으면 null).
+     */
+    fun getCachedArtworkUri(trackId: Long): Uri? {
+        val file = artworkCacheFile(trackId)
+        return if (file.exists() && file.length() > 0L) Uri.fromFile(file) else null
+    }
+
+    private fun artworkCacheFile(trackId: Long): File {
+        val dir = File(context.filesDir, "artwork_cache").apply { mkdirs() }
+        return File(dir, "track_${trackId}.jpg")
+    }
+
+    /**
+     * 온라인 앨범 아트를 다운로드해 로컬 캐시에 저장하고 URI를 반환합니다.
+     */
+    suspend fun downloadAndCacheArtwork(trackId: Long, url: String): Uri? = withContext(Dispatchers.IO) {
+        val tmp = downloadArtworkToTempFile(url) ?: return@withContext null
+        try {
+            val dst = artworkCacheFile(trackId)
+            tmp.copyTo(dst, overwrite = true)
+            Uri.fromFile(dst)
+        } catch (_: Exception) {
+            null
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    /**
      * 추론 또는 인터넷 검색으로 획득한 기본 메타데이터(제목, 가수/그룹, 앨범 등) 및
      * 고해상도 온라인 앨범아트를 오디오 파일 태그에 직접 기록합니다.
+     *
+     * @param onlyFillMissing true이면 기존에 정상 입력된 태그는 보존하고 누락된 항목/자켓만 채웁니다.
      */
     suspend fun writeMetadataToTag(
         track: AudioTrack,
         candidate: MetadataCandidate,
-        embedArtwork: Boolean = true
+        embedArtwork: Boolean = true,
+        onlyFillMissing: Boolean = false
     ): TagWriteResult {
         var downloadedArtworkFile: File? = null
         if (embedArtwork && !candidate.artworkUrl.isNullOrBlank()) {
             downloadedArtworkFile = downloadArtworkToTempFile(candidate.artworkUrl)
+            downloadedArtworkFile?.let { artFile ->
+                runCatching { artFile.copyTo(artworkCacheFile(track.id), overwrite = true) }
+            }
         }
         return try {
             editTrackTags(track) { tag ->
-                if (candidate.title.isNotBlank()) tag.setField(FieldKey.TITLE, candidate.title)
-                if (candidate.artist.isNotBlank()) tag.setField(FieldKey.ARTIST, candidate.artist)
-                if (candidate.album.isNotBlank()) tag.setField(FieldKey.ALBUM, candidate.album)
-                if (candidate.albumArtist.isNotBlank()) tag.setField(FieldKey.ALBUM_ARTIST, candidate.albumArtist)
-                if (candidate.year.isNotBlank()) tag.setField(FieldKey.YEAR, candidate.year)
-                if (candidate.genre.isNotBlank()) tag.setField(FieldKey.GENRE, candidate.genre)
-                if (candidate.trackNumber.isNotBlank()) tag.setField(FieldKey.TRACK, candidate.trackNumber)
+                fun isBlankOrUnknown(v: String?): Boolean {
+                    val t = v?.trim().orEmpty()
+                    return t.isBlank() ||
+                        t.equals("<unknown>", ignoreCase = true) ||
+                        t.equals("unknown", ignoreCase = true) ||
+                        t == "알 수 없는 아티스트" ||
+                        t == "알 수 없는 앨범"
+                }
+
+                if (candidate.title.isNotBlank()) {
+                    val curTitle = runCatching { tag.getFirst(FieldKey.TITLE) }.getOrNull()
+                    if (!onlyFillMissing || isBlankOrUnknown(curTitle)) {
+                        tag.setField(FieldKey.TITLE, candidate.title)
+                    }
+                }
+                if (candidate.artist.isNotBlank()) {
+                    val curArtist = runCatching { tag.getFirst(FieldKey.ARTIST) }.getOrNull()
+                    if (!onlyFillMissing || isBlankOrUnknown(curArtist)) {
+                        tag.setField(FieldKey.ARTIST, candidate.artist)
+                    }
+                }
+                if (candidate.album.isNotBlank()) {
+                    val curAlbum = runCatching { tag.getFirst(FieldKey.ALBUM) }.getOrNull()
+                    if (!onlyFillMissing || isBlankOrUnknown(curAlbum)) {
+                        tag.setField(FieldKey.ALBUM, candidate.album)
+                    }
+                }
+                if (candidate.albumArtist.isNotBlank()) {
+                    val curAlbumArtist = runCatching { tag.getFirst(FieldKey.ALBUM_ARTIST) }.getOrNull()
+                    if (!onlyFillMissing || isBlankOrUnknown(curAlbumArtist)) {
+                        tag.setField(FieldKey.ALBUM_ARTIST, candidate.albumArtist)
+                    }
+                }
+                if (candidate.year.isNotBlank()) {
+                    val curYear = runCatching { tag.getFirst(FieldKey.YEAR) }.getOrNull()
+                    if (!onlyFillMissing || curYear.isNullOrBlank()) {
+                        tag.setField(FieldKey.YEAR, candidate.year)
+                    }
+                }
+                if (candidate.genre.isNotBlank()) {
+                    val curGenre = runCatching { tag.getFirst(FieldKey.GENRE) }.getOrNull()
+                    if (!onlyFillMissing || curGenre.isNullOrBlank()) {
+                        tag.setField(FieldKey.GENRE, candidate.genre)
+                    }
+                }
+                if (candidate.trackNumber.isNotBlank()) {
+                    val curTrack = runCatching { tag.getFirst(FieldKey.TRACK) }.getOrNull()
+                    if (!onlyFillMissing || curTrack.isNullOrBlank()) {
+                        tag.setField(FieldKey.TRACK, candidate.trackNumber)
+                    }
+                }
                 downloadedArtworkFile?.let { artFile ->
-                    runCatching {
-                        val artwork = ArtworkFactory.createArtworkFromFile(artFile)
-                        tag.deleteArtworkField()
-                        tag.setField(artwork)
+                    val alreadyHasArt = tag.firstArtwork?.binaryData?.isNotEmpty() == true
+                    if (!onlyFillMissing || !alreadyHasArt) {
+                        runCatching {
+                            val artwork = ArtworkFactory.createArtworkFromFile(artFile)
+                            tag.deleteArtworkField()
+                            tag.setField(artwork)
+                        }
                     }
                 }
             }

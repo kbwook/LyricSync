@@ -66,12 +66,14 @@ fun AppSettingsDialog(
     currentDisplayMode: PlayerDisplayMode,
     hasAllFilesAccess: Boolean,
     autoEmbedLyrics: Boolean,
+    autoFetchMetadataAndArt: Boolean,
     flatFolderView: Boolean,
     autoExcludeRecordings: Boolean,
     onSelectTheme: (AppThemeMode) -> Unit,
     onSelectDisplayMode: (PlayerDisplayMode) -> Unit,
     onRequestAllFilesAccess: () -> Unit,
     onToggleAutoEmbedLyrics: (Boolean) -> Unit,
+    onToggleAutoFetchMetadataAndArt: (Boolean) -> Unit,
     onToggleFlatFolderView: (Boolean) -> Unit,
     onToggleAutoExcludeRecordings: (Boolean) -> Unit,
     onDismiss: () -> Unit
@@ -198,7 +200,29 @@ fun AppSettingsDialog(
 
                 HorizontalDivider()
 
-                // 3. 폴더 보기 방식
+                // 4. 누락된 태그 & 앨범 자켓 자동 수집
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("태그·앨범 이미지 자동 채우기", fontWeight = FontWeight.Medium)
+                        Text(
+                            "곡 재생 시 누락된 곡 정보와 앨범 자켓 이미지를 자동으로 찾아 오디오 태그에 저장합니다.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = autoFetchMetadataAndArt,
+                        onCheckedChange = onToggleAutoFetchMetadataAndArt
+                    )
+                }
+
+                HorizontalDivider()
+
+                // 5. 폴더 보기 방식
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,

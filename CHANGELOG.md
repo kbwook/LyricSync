@@ -5,6 +5,14 @@ All notable changes to **LyricSync** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.0] - 2026-12-13
+
+### Added
+- **앨범·아티스트 탭 실제 앨범 자켓 이미지 표시**: 기본 아이콘 대신 해당 앨범/아티스트의 실제 자켓 이미지를 `AlbumArtBox`로 표시 (이미지 없을 시 테마 앨범/아티스트 아이콘 fallback)
+- **태그·앨범 이미지 자동 채우기 (재생 시 백그라운드 보완)**:
+  - 곡 재생 시 기본 태그(제목/가수/앨범) 또는 앨범 자켓 이미지가 누락된 경우 iTunes Search / MusicBrainz에서 신뢰도 높은 매칭을 자동 검색
+  - 기존 정상 태그는 보존하면서 누락된 항목과 고해상도(600×600) 앨범 아트를 오디오 파일 태그에 자동 임베딩하고 화면에 즉시 반영 (환경 설정에서 ON/OFF 가능, 기본 ON)
+
 ## [1.6.1] - 2026-12-13
 
 ### Fixed

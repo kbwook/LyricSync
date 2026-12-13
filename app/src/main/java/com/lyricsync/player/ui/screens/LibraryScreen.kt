@@ -107,6 +107,7 @@ fun LibraryScreen(
     onToggleFlatFolderView: (Boolean) -> Unit,
     onSelectTheme: (AppThemeMode) -> Unit,
     onSelectDisplayMode: (PlayerDisplayMode) -> Unit,
+    onToggleAutoFetchMetadataAndArt: (Boolean) -> Unit,
     onRequestAllFilesAccess: () -> Unit,
     onExitApp: () -> Unit,
     onRefreshLibrary: () -> Unit,
@@ -678,6 +679,8 @@ fun LibraryScreen(
                                         icon = Icons.Default.Album,
                                         title = album,
                                         subtitle = "${list.firstOrNull()?.artist.orEmpty()} · ${list.size}곡",
+                                        albumArtUri = list.firstOrNull { it.albumArtUri != null }?.albumArtUri,
+                                        showAlbumArt = true,
                                         onClick = { onSelectAlbum(album) },
                                         onAddGroupToPlaylist = { pendingTrackIdsForPlaylist = list.map { it.id } }
                                     )
@@ -731,6 +734,8 @@ fun LibraryScreen(
                                         icon = Icons.Default.Person,
                                         title = artist,
                                         subtitle = "${list.size}곡",
+                                        albumArtUri = list.firstOrNull { it.albumArtUri != null }?.albumArtUri,
+                                        showAlbumArt = true,
                                         onClick = { onSelectArtist(artist) },
                                         onAddGroupToPlaylist = { pendingTrackIdsForPlaylist = list.map { it.id } }
                                     )
@@ -782,12 +787,14 @@ fun LibraryScreen(
             currentDisplayMode = state.playerDisplayMode,
             hasAllFilesAccess = state.hasAllFilesAccess,
             autoEmbedLyrics = state.autoEmbedLyrics,
+            autoFetchMetadataAndArt = state.autoFetchMetadataAndArt,
             flatFolderView = state.flatFolderView,
             autoExcludeRecordings = state.autoExcludeRecordings,
             onSelectTheme = onSelectTheme,
             onSelectDisplayMode = onSelectDisplayMode,
             onRequestAllFilesAccess = onRequestAllFilesAccess,
             onToggleAutoEmbedLyrics = onToggleAutoEmbedLyrics,
+            onToggleAutoFetchMetadataAndArt = onToggleAutoFetchMetadataAndArt,
             onToggleFlatFolderView = onToggleFlatFolderView,
             onToggleAutoExcludeRecordings = onToggleAutoExcludeRecordings,
             onDismiss = { showSettingsDialog = false }
@@ -998,6 +1005,8 @@ private fun GroupRowWithActions(
     icon: ImageVector,
     title: String,
     subtitle: String,
+    albumArtUri: Uri? = null,
+    showAlbumArt: Boolean = false,
     onClick: () -> Unit,
     onAddGroupToPlaylist: () -> Unit,
     onExcludeFolder: (() -> Unit)? = null
@@ -1010,7 +1019,18 @@ private fun GroupRowWithActions(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
+        if (showAlbumArt) {
+            AlbumArtBox(
+                albumArtUri = albumArtUri,
+                contentDescription = title,
+                iconSize = 24.dp,
+                cornerRadius = 10.dp,
+                fallbackIcon = icon,
+                modifier = Modifier.size(48.dp)
+            )
+        } else {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
+        }
         Column(modifier = Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1089,7 +1109,8 @@ fun AlbumArtBox(
     contentDescription: String?,
     iconSize: Dp,
     cornerRadius: Dp,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    fallbackIcon: ImageVector = Icons.Default.MusicNote
 ) {
     val bgBrush = Brush.linearGradient(
         colors = listOf(
@@ -1104,7 +1125,7 @@ fun AlbumArtBox(
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            imageVector = Icons.Default.MusicNote,
+            imageVector = fallbackIcon,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(iconSize)

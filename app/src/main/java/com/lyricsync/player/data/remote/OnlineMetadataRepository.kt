@@ -41,12 +41,27 @@ class OnlineMetadataRepository(
         val heuristic = FilenameMetadataParser.parse(track.displayName, track.folderPath)
         results.add(heuristic)
 
-        // 2단계: 검색어 구성 (사용자 입력 우선 → 추론된 가수+제목 → 기존 태그)
+        // 2단계: 검색어 구성 (사용자 입력 우선 → 기존 유효 태그 → 추론된 가수+제목 → 파일명)
+        val hasValidTagArtist = track.artist.isNotBlank() &&
+            !track.artist.equals("<unknown>", ignoreCase = true) &&
+            !track.artist.equals("unknown", ignoreCase = true) &&
+            track.artist != "알 수 없는 아티스트"
+        val hasValidTagTitle = track.title.isNotBlank() &&
+            !track.title.equals("<unknown>", ignoreCase = true)
+
+        val tagQuery = if (hasValidTagTitle && hasValidTagArtist) {
+            "${track.artist.trim()} ${track.title.trim()}"
+        } else {
+            ""
+        }
+
         val searchTerm = customQuery?.trim()?.takeIf { it.isNotBlank() }
-            ?: listOf(heuristic.artist, heuristic.title)
-                .filter { it.isNotBlank() }
-                .joinToString(" ")
-                .ifBlank { track.displayName.substringBeforeLast('.') }
+            ?: tagQuery.ifBlank {
+                listOf(heuristic.artist, heuristic.title)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" ")
+                    .ifBlank { track.displayName.substringBeforeLast('.') }
+            }
 
         // 3단계: iTunes Search API (K-Pop / 글로벌 곡 정확도 및 속도 우수)
         val itunesMatches = searchItunes(searchTerm, track.durationMs)
@@ -54,12 +69,65 @@ class OnlineMetadataRepository(
 
         // 4단계: iTunes 결과가 적으면 MusicBrainz API 보조 조회
         if (itunesMatches.size < 3) {
-            results.addAll(searchMusicBrainz(heuristic.title.ifBlank { searchTerm }, heuristic.artist, track.durationMs))
+            val mbTitle = if (hasValidTagTitle) track.title else heuristic.title.ifBlank { searchTerm }
+            val mbArtist = if (hasValidTagArtist) track.artist else heuristic.artist
+            results.addAll(searchMusicBrainz(mbTitle, mbArtist, track.durationMs))
         }
 
         results
             .distinctBy { "${it.title.lowercase()}|${it.artist.lowercase()}|${it.album.lowercase()}|${it.source}" }
             .sortedByDescending { it.confidence }
+    }
+
+    /**
+     * 재생 중 자동 태그·앨범아트 보완을 위해 오매칭 위험이 낮은 최상위 온라인 후보를 선별합니다.
+     */
+    suspend fun findBestAutomaticMatch(track: AudioTrack): MetadataCandidate? {
+        val candidates = suggestMetadata(track)
+        val online = candidates.filter { it.source != MetadataSource.FILENAME_HEURISTIC }
+        if (online.isEmpty()) return null
+
+        val heuristic = FilenameMetadataParser.parse(track.displayName, track.folderPath)
+        val refTitle = normalizeForMatch(
+            track.title.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) }
+                ?: heuristic.title
+        )
+        val refArtist = normalizeForMatch(
+            track.artist.takeIf {
+                it.isNotBlank() &&
+                    !it.equals("<unknown>", ignoreCase = true) &&
+                    it != "알 수 없는 아티스트"
+            } ?: heuristic.artist
+        )
+
+        return online.firstOrNull { cand ->
+            val candTitle = normalizeForMatch(cand.title)
+            val candArtist = normalizeForMatch(cand.artist)
+            val titleMatches = refTitle.isNotBlank() && (
+                candTitle == refTitle ||
+                    candTitle.contains(refTitle) ||
+                    refTitle.contains(candTitle)
+                )
+            val artistMatches = refArtist.isNotBlank() && (
+                candArtist == refArtist ||
+                    candArtist.contains(refArtist) ||
+                    refArtist.contains(candArtist)
+                )
+            val durationClose = track.durationMs > 0L && cand.durationMs > 0L &&
+                abs(track.durationMs - cand.durationMs) <= 6_000L
+
+            when {
+                titleMatches && artistMatches -> cand.confidence >= 70
+                titleMatches && durationClose -> cand.confidence >= 80
+                else -> cand.confidence >= 90 && (titleMatches || artistMatches)
+            }
+        }
+    }
+
+    private fun normalizeForMatch(raw: String): String {
+        return raw.lowercase()
+            .replace(Regex("""\(.*?\)|\[.*?]"""), " ")
+            .replace(Regex("""[^a-z0-9가-힣]"""), "")
     }
 
     private fun searchItunes(term: String, targetDurationMs: Long): List<MetadataCandidate> {

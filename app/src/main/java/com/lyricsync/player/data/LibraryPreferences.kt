@@ -17,6 +17,7 @@ class LibraryPreferences(context: Context) {
         private const val KEY_APP_THEME = "app_theme_mode"
         private const val KEY_PLAYER_DISPLAY_MODE = "player_display_mode"
         private const val KEY_AUTO_SWITCH_PROFILE = "auto_switch_output_profile"
+        private const val KEY_AUTO_FETCH_METADATA_ART = "auto_fetch_metadata_art"
     }
 
     fun getExcludedFolders(): Set<String> {
@@ -81,5 +82,14 @@ class LibraryPreferences(context: Context) {
 
     fun setAutoSwitchOutputProfile(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_AUTO_SWITCH_PROFILE, enabled).apply()
+    }
+
+    /** 곡 재생 시 누락된 태그 및 앨범 자켓을 자동으로 검색해 채울지 여부 (기본값: true) */
+    fun isAutoFetchMetadataAndArt(): Boolean {
+        return prefs.getBoolean(KEY_AUTO_FETCH_METADATA_ART, true)
+    }
+
+    fun setAutoFetchMetadataAndArt(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_FETCH_METADATA_ART, enabled).apply()
     }
 }

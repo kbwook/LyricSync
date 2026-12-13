@@ -73,6 +73,7 @@ data class LyricSyncUiState(
     val flatFolderView: Boolean = false,
     val appThemeMode: AppThemeMode = AppThemeMode.OBSIDIAN_PRO,
     val playerDisplayMode: PlayerDisplayMode = PlayerDisplayMode.MIXED,
+    val autoFetchMetadataAndArt: Boolean = true,
     val hasAllFilesAccess: Boolean = false,
 
     val currentTrack: AudioTrack? = null,
@@ -148,6 +149,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var batchJob: Job? = null
     private var sleepTimerJob: Job? = null
     private var allRawTracks: List<AudioTrack> = emptyList()
+    private val autoMetadataAttemptedIds = mutableSetOf<Long>()
 
     init {
         _uiState.update {
@@ -159,6 +161,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 appThemeMode = AppThemeMode.fromName(container.libraryPreferences.getAppThemeName()),
                 playerDisplayMode = PlayerDisplayMode.fromName(container.libraryPreferences.getPlayerDisplayModeName()),
                 autoSwitchProfileEnabled = container.libraryPreferences.isAutoSwitchOutputProfile(),
+                autoFetchMetadataAndArt = container.libraryPreferences.isAutoFetchMetadataAndArt(),
                 hasAllFilesAccess = container.audioTagManager.hasAllFilesAccess()
             )
         }
@@ -252,6 +255,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 loadLyricsForTrack(track)
                 loadReplayGainForTrack(track)
                 restoreResumePositionIfNeeded(track)
+                autoEnrichTrackMetadataIfNeeded(track)
             }
         }
 
@@ -330,7 +334,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun loadLibrary() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingLibrary = true) }
-            allRawTracks = container.mediaLibraryRepository.loadAllTracks()
+            val loaded = container.mediaLibraryRepository.loadAllTracks()
+            allRawTracks = loaded.map { track ->
+                val cachedArt = container.audioTagManager.getCachedArtworkUri(track.id)
+                if (cachedArt != null) track.copy(albumArtUri = cachedArt) else track
+            }
             applyLibraryFilters()
         }
     }
@@ -417,6 +425,84 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         container.libraryPreferences.setAutoExcludeRecordings(enabled)
         _uiState.update { it.copy(autoExcludeRecordings = enabled) }
         applyLibraryFilters()
+    }
+
+    fun setAutoFetchMetadataAndArt(enabled: Boolean) {
+        container.libraryPreferences.setAutoFetchMetadataAndArt(enabled)
+        _uiState.update { it.copy(autoFetchMetadataAndArt = enabled) }
+        if (enabled) {
+            autoMetadataAttemptedIds.clear()
+            _uiState.value.currentTrack?.let { autoEnrichTrackMetadataIfNeeded(it) }
+        }
+    }
+
+    /**
+     * 곡 재생 시 기본 태그(제목/가수/앨범) 또는 앨범 자켓 이미지가 누락되어 있으면
+     * 백그라운드에서 온라인 검색으로 안전하게 보완하고, 권한이 허용된 경우 오디오 태그에 자동 임베딩합니다.
+     */
+    private fun autoEnrichTrackMetadataIfNeeded(track: AudioTrack) {
+        if (!_uiState.value.autoFetchMetadataAndArt) return
+        if (!container.audioTagManager.isFormatSupported(track.displayName)) return
+        if (!autoMetadataAttemptedIds.add(track.id)) return
+
+        viewModelScope.launch {
+            val missingBasic = track.hasMissingBasicTags
+            val hasEmbeddedArt = container.audioTagManager.hasEmbeddedArtwork(track)
+            if (!missingBasic && hasEmbeddedArt) return@launch
+
+            val best = container.onlineMetadataRepository.findBestAutomaticMatch(track) ?: return@launch
+
+            var cachedArtUri = container.audioTagManager.getCachedArtworkUri(track.id)
+            val canWriteSilently = container.audioTagManager.hasAllFilesAccess()
+
+            if (canWriteSilently) {
+                val writeRes = container.audioTagManager.writeMetadataToTag(
+                    track = track,
+                    candidate = best,
+                    embedArtwork = !hasEmbeddedArt,
+                    onlyFillMissing = true
+                )
+                if (writeRes is TagWriteResult.Success) {
+                    cachedArtUri = container.audioTagManager.getCachedArtworkUri(track.id) ?: cachedArtUri
+                }
+            } else if (!hasEmbeddedArt && !best.artworkUrl.isNullOrBlank()) {
+                // OS 쓰기 팝업을 띄우지 않고 로컬 캐시에 자켓만 저장해 화면에 즉시 표시
+                cachedArtUri = container.audioTagManager.downloadAndCacheArtwork(track.id, best.artworkUrl) ?: cachedArtUri
+            }
+
+            fun isUnknown(v: String): Boolean {
+                val t = v.trim()
+                return t.isBlank() ||
+                    t.equals("<unknown>", ignoreCase = true) ||
+                    t.equals("unknown", ignoreCase = true) ||
+                    t == "알 수 없는 아티스트" ||
+                    t == "알 수 없는 앨범"
+            }
+
+            val updatedTrack = track.copy(
+                title = if (isUnknown(track.title) && best.title.isNotBlank()) best.title else track.title,
+                artist = if (isUnknown(track.artist) && best.artist.isNotBlank()) best.artist else track.artist,
+                album = if (isUnknown(track.album) && best.album.isNotBlank()) best.album else track.album,
+                albumArtist = if (isUnknown(track.albumArtist) && best.albumArtist.isNotBlank()) best.albumArtist else track.albumArtist,
+                year = track.year.ifBlank { best.year },
+                genre = track.genre.ifBlank { best.genre },
+                albumArtUri = cachedArtUri ?: track.albumArtUri
+            )
+
+            if (updatedTrack != track) {
+                allRawTracks = allRawTracks.map { if (it.id == updatedTrack.id) updatedTrack else it }
+                _uiState.update { state ->
+                    state.copy(
+                        tracks = state.tracks.map { if (it.id == updatedTrack.id) updatedTrack else it },
+                        queue = state.queue.map { if (it.id == updatedTrack.id) updatedTrack else it },
+                        currentTrack = if (state.currentTrack?.id == updatedTrack.id) updatedTrack else state.currentTrack
+                    )
+                }
+                if (missingBasic && _uiState.value.currentTrack?.id == updatedTrack.id && _uiState.value.lyrics.isEmpty) {
+                    loadLyricsForTrack(updatedTrack)
+                }
+            }
+        }
     }
 
     fun setAutoEmbedLyrics(enabled: Boolean) {
@@ -777,18 +863,22 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             when (val res = container.audioTagManager.writeMetadataToTag(track, candidate)) {
                 is TagWriteResult.Success -> {
+                    val cachedArt = container.audioTagManager.getCachedArtworkUri(track.id)
                     val updatedTrack = track.copy(
                         title = candidate.title.ifBlank { track.title },
                         artist = candidate.artist.ifBlank { track.artist },
                         album = candidate.album.ifBlank { track.album },
                         albumArtist = candidate.albumArtist.ifBlank { track.albumArtist },
                         year = candidate.year.ifBlank { track.year },
-                        genre = candidate.genre.ifBlank { track.genre }
+                        genre = candidate.genre.ifBlank { track.genre },
+                        albumArtUri = cachedArt ?: track.albumArtUri
                     )
+                    allRawTracks = allRawTracks.map { if (it.id == updatedTrack.id) updatedTrack else it }
                     _uiState.update { state ->
                         state.copy(
                             autoTagTargetTrack = null,
                             tracks = state.tracks.map { if (it.id == updatedTrack.id) updatedTrack else it },
+                            queue = state.queue.map { if (it.id == updatedTrack.id) updatedTrack else it },
                             currentTrack = if (state.currentTrack?.id == updatedTrack.id) updatedTrack else state.currentTrack
                         )
                     }
