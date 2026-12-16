@@ -5,6 +5,21 @@ All notable changes to **LyricSync** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.10.0] - 2026-12-16
+
+### Added
+- **가사 역추적 & 저장 전 교차 검증 기반 스마트 태그 보완**:
+  - 기존 임베디드 가사 또는 `.lrc` 파일이 있으면 대표 가사 구절로 실제 곡(제목·가수·앨범·자켓)을 먼저 역추적 (`가사 역추적` 배지)
+  - 온라인 후보(iTunes/MusicBrainz)에 대해 태그 저장 전 LRCLIB 가사·재생길이 교차 검증 수행 (`가사검증` 배지)
+  - `AutoTagDialog` 검색창에서 가사 한 줄을 직접 입력해 곡 검색 가능
+- **모든 곡에서 태그 관리 & 스마트 보완 진입 경로 확장**:
+  - 곡 목록(곡/폴더/앨범/아티스트/재생목록) 각 곡 우측 `⋮` 메뉴에 `곡 정보 · 스마트 태그 보완` 추가
+  - 다중 선택 모드 상단 바에 `태그 보완` 버튼 추가 (1곡 선택 시 개별 보완, 여러 곡/폴더 선택 시 선택 곡 일괄 보완)
+  - `태그 관리` 다이얼로그에 곡 검색창 추가
+
+### Fixed
+- **일괄 태그 보완 오매칭 방지**: 온라인 DB·가사 교차 검증을 통과하지 못한 단순 파일명 추론(`FILENAME_HEURISTIC`) 결과가 오디오 태그에 자동 덮어씌워지지 않도록 차단
+
 ## [1.9.0] - 2026-12-16
 
 ### Added

@@ -29,7 +29,7 @@ class AppContainer(app: Application) {
     val mediaLibraryRepository: MediaLibraryRepository = MediaLibraryRepository(app)
     val audioTagManager: AudioTagManager = AudioTagManager(app)
     val lrcLibApiClient: LrcLibApiClient = LrcLibApiClient()
-    val onlineMetadataRepository: OnlineMetadataRepository = OnlineMetadataRepository()
+    val onlineMetadataRepository: OnlineMetadataRepository = OnlineMetadataRepository(lrcLibClient = lrcLibApiClient)
     val appUpdateChecker: AppUpdateChecker = AppUpdateChecker()
     val lyricsRepository: LyricsRepository = LyricsRepository(
         context = app,

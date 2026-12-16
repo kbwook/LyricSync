@@ -255,6 +255,7 @@ private fun LyricSyncRoot(
                 onOpenEqualizer = { navController.navigate("equalizer") },
                 onOpenAutoTag = { track -> vm.openAutoTagSuggestions(track) },
                 onStartBatchAutoTag = vm::startBatchAutoTagForMissingTracks,
+                onStartBatchAutoTagForTracks = vm::startBatchAutoTagForTrackIds,
                 onCancelOrDismissBatch = vm::cancelOrDismissBatchProgress,
                 onCreatePlaylist = vm::createPlaylist,
                 onCreatePlaylistWithTracks = vm::createPlaylistWithTracks,

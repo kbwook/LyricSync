@@ -62,11 +62,14 @@ fun AutoTagDialog(
     var editYear by remember(track.id) { mutableStateOf(track.year) }
     var editGenre by remember(track.id) { mutableStateOf(track.genre) }
     var selectedArtworkUrl by remember(track.id) { mutableStateOf<String?>(null) }
+    var selectedVerifiedLyrics by remember(track.id) { mutableStateOf<String?>(null) }
     var autoFetchLyricsAfter by remember { mutableStateOf(true) }
 
-    // 첫 번째 고신뢰도 후보가 도착하면 입력 필드에 자동 프리필
+    // 가사 역추적 또는 온라인 검증된 고신뢰도 후보만 자동 프리필 (단순 파일명 추론은 자동 덮어쓰기 방지)
     LaunchedEffect(candidates) {
-        val best = candidates.firstOrNull()
+        val best = candidates.firstOrNull {
+            it.source != MetadataSource.FILENAME_HEURISTIC && (it.lyricsVerified || it.confidence >= 80)
+        }
         if (best != null && (editArtist.isBlank() || track.isTitleLikeFilename)) {
             editTitle = best.title
             editArtist = best.artist
@@ -74,6 +77,7 @@ fun AutoTagDialog(
             if (best.year.isNotBlank()) editYear = best.year
             if (best.genre.isNotBlank()) editGenre = best.genre
             if (!best.artworkUrl.isNullOrBlank()) selectedArtworkUrl = best.artworkUrl
+            if (!best.verifiedLyricsText.isNullOrBlank()) selectedVerifiedLyrics = best.verifiedLyricsText
         }
     }
 
@@ -112,11 +116,11 @@ fun AutoTagDialog(
 
                 Spacer(Modifier.height(10.dp))
 
-                // 인터넷 재검색 입력창
+                // 인터넷 재검색 입력창 (제목/가수 또는 가사 구절 검색 지원)
                 OutlinedTextField(
                     value = searchText,
                     onValueChange = { searchText = it },
-                    label = { Text("인터넷 메타데이터 검색어") },
+                    label = { Text("제목 · 가수 또는 가사 한 줄로 검색") },
                     singleLine = true,
                     trailingIcon = {
                         IconButton(onClick = { onSearch(searchText) }) {
@@ -138,11 +142,11 @@ fun AutoTagDialog(
                     ) {
                         CircularProgressIndicator(strokeWidth = 2.dp)
                         Spacer(Modifier.padding(6.dp))
-                        Text("파일명 분석 및 인터넷 검색 중...", style = MaterialTheme.typography.bodySmall)
+                        Text("가사 역추적 및 온라인 DB 교차 검증 중...", style = MaterialTheme.typography.bodySmall)
                     }
                 } else if (candidates.isNotEmpty()) {
                     Text(
-                        text = "추천 후보 (탭하여 적용)",
+                        text = "검증된 추천 후보 (탭하여 적용)",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -154,26 +158,33 @@ fun AutoTagDialog(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         items(candidates) { cand ->
-                            val badge = when (cand.source) {
-                                MetadataSource.FILENAME_HEURISTIC -> "파일명 유추"
-                                MetadataSource.ITUNES_SEARCH -> "iTunes"
-                                MetadataSource.MUSICBRAINZ -> "MusicBrainz"
+                            val sourceLabel = when (cand.source) {
+                                MetadataSource.LYRICS_REVERSE_LOOKUP -> "가사 역추적"
+                                MetadataSource.FILENAME_HEURISTIC -> "파일명 참고"
+                                MetadataSource.ITUNES_SEARCH -> if (cand.lyricsVerified) "가사검증·iTunes" else "iTunes"
+                                MetadataSource.MUSICBRAINZ -> if (cand.lyricsVerified) "가사검증·MB" else "MusicBrainz"
                                 MetadataSource.MANUAL -> "직접 입력"
+                            }
+                            fun selectCandidate() {
+                                editTitle = cand.title
+                                editArtist = cand.artist
+                                editAlbum = cand.album
+                                editYear = cand.year
+                                editGenre = cand.genre
+                                selectedArtworkUrl = cand.artworkUrl
+                                selectedVerifiedLyrics = cand.verifiedLyricsText
                             }
                             Card(
                                 colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                                    containerColor = if (cand.lyricsVerified) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant
+                                    }
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable {
-                                        editTitle = cand.title
-                                        editArtist = cand.artist
-                                        editAlbum = cand.album
-                                        editYear = cand.year
-                                        editGenre = cand.genre
-                                        selectedArtworkUrl = cand.artworkUrl
-                                    }
+                                    .clickable { selectCandidate() }
                             ) {
                                 Row(
                                     modifier = Modifier.padding(10.dp),
@@ -199,14 +210,8 @@ fun AutoTagDialog(
                                         )
                                     }
                                     AssistChip(
-                                        onClick = {
-                                            editTitle = cand.title
-                                            editArtist = cand.artist
-                                            editAlbum = cand.album
-                                            editYear = cand.year
-                                            editGenre = cand.genre
-                                        },
-                                        label = { Text("$badge ${cand.confidence}%", style = MaterialTheme.typography.labelSmall) }
+                                        onClick = { selectCandidate() },
+                                        label = { Text("$sourceLabel ${cand.confidence}%", style = MaterialTheme.typography.labelSmall) }
                                     )
                                 }
                             }
@@ -282,7 +287,9 @@ fun AutoTagDialog(
                                     genre = editGenre.trim(),
                                     artworkUrl = selectedArtworkUrl,
                                     source = MetadataSource.MANUAL,
-                                    confidence = 100
+                                    confidence = 100,
+                                    lyricsVerified = !selectedVerifiedLyrics.isNullOrBlank(),
+                                    verifiedLyricsText = selectedVerifiedLyrics
                                 ),
                                 autoFetchLyricsAfter
                             )

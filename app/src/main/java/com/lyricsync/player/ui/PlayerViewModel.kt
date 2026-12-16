@@ -567,7 +567,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             val hasEmbeddedArt = container.audioTagManager.hasEmbeddedArtwork(track)
             if (!missingBasic && hasEmbeddedArt) return@launch
 
-            val best = container.onlineMetadataRepository.findBestAutomaticMatch(track) ?: return@launch
+            val existingLyrics = runCatching {
+                container.lyricsRepository.loadLyricsForTrack(track, allowOnlineAutoFetch = false).document.rawText
+            }.getOrNull()
+            val best = container.onlineMetadataRepository.findBestAutomaticMatch(track, existingLyrics) ?: return@launch
 
             var cachedArtUri = container.audioTagManager.getCachedArtworkUri(track.id)
             val canWriteSilently = container.audioTagManager.hasAllFilesAccess()
@@ -968,7 +971,18 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
         viewModelScope.launch {
-            val candidates = container.onlineMetadataRepository.suggestMetadata(track, customQuery)
+            val existingLyrics = if (customQuery.isNullOrBlank()) {
+                runCatching {
+                    container.lyricsRepository.loadLyricsForTrack(track, allowOnlineAutoFetch = false).document.rawText
+                }.getOrNull()
+            } else {
+                null
+            }
+            val candidates = container.onlineMetadataRepository.suggestMetadata(
+                track = track,
+                customQuery = customQuery,
+                existingLyricsText = existingLyrics
+            )
             _uiState.update {
                 it.copy(
                     metadataCandidates = candidates,
@@ -1011,7 +1025,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     }
                     showMessage("오디오 태그(제목/가수/앨범)를 업데이트했습니다.")
                     if (autoFetchLyricsAfter) {
-                        loadLyricsForTrack(updatedTrack)
+                        val preVerifiedLyrics = candidate.verifiedLyricsText
+                        if (!preVerifiedLyrics.isNullOrBlank()) {
+                            embedLyricsToAudioTag(updatedTrack, preVerifiedLyrics, 0L, silentPermissionPrompt = true)
+                        } else {
+                            loadLyricsForTrack(updatedTrack)
+                        }
                     }
                 }
                 is TagWriteResult.RequiresWritePermission -> {
@@ -1028,7 +1047,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     /**
      * 태그가 누락된 모든 곡에 대해 1회 일괄 권한 승인 후
-     * 메타데이터 자동 보완 + 온라인 가사 검색 + 오디오 태그 임베딩을 순차 수행합니다.
+     * 가사 역추적/교차 검증 기반 메타데이터 보완 + 가사 임베딩을 순차 수행합니다.
      */
     fun startBatchAutoTagForMissingTracks() {
         val targets = _uiState.value.tracks.filter {
@@ -1038,7 +1057,29 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             showMessage("일괄 보완할 태그 누락 곡이 없습니다.")
             return
         }
+        launchBatchAutoTag(targets)
+    }
 
+    /**
+     * 사용자가 선택한 임의의 곡 목록(태그 유무 무관)에 대해 일괄 스마트 태그 보완을 수행합니다.
+     */
+    fun startBatchAutoTagForTrackIds(trackIds: List<Long>) {
+        val idSet = trackIds.toSet()
+        val targets = _uiState.value.tracks.filter {
+            it.id in idSet && container.audioTagManager.isFormatSupported(it.displayName)
+        }
+        if (targets.isEmpty()) {
+            showMessage("태그 보완을 지원하는 선택 곡이 없습니다.")
+            return
+        }
+        if (targets.size == 1) {
+            openAutoTagSuggestions(targets.first())
+            return
+        }
+        launchBatchAutoTag(targets)
+    }
+
+    private fun launchBatchAutoTag(targets: List<AudioTrack>) {
         val batchIntent = container.audioTagManager.createBatchWriteRequest(targets)
         if (batchIntent != null) {
             pendingTagAction = PendingTagAction.BatchAutoTag(targets)
@@ -1063,6 +1104,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
             var taggedCount = 0
             var lyricsCount = 0
+            var skippedCount = 0
 
             for ((index, track) in targets.withIndex()) {
                 if (!isActive) break
@@ -1075,28 +1117,36 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
 
-                // 1. 메타데이터 추론 + 인터넷 검색
-                val candidates = container.onlineMetadataRepository.suggestMetadata(track)
-                val bestMeta = candidates.firstOrNull()
+                // 1. 기존 가사 역추적 + 온라인 DB & LRCLIB 가사·재생길이 교차 검증 (단순 파일명 추론은 자동 저장 차단)
+                val existingLyrics = runCatching {
+                    container.lyricsRepository.loadLyricsForTrack(track, allowOnlineAutoFetch = false).document.rawText
+                }.getOrNull()
+                val bestMeta = container.onlineMetadataRepository.findBestAutomaticMatch(track, existingLyrics)
                 var effectiveTrack = track
                 if (bestMeta != null && bestMeta.title.isNotBlank()) {
                     val writeRes = container.audioTagManager.writeMetadataToTag(track, bestMeta)
                     if (writeRes is TagWriteResult.Success) {
                         taggedCount++
+                        val cachedArt = container.audioTagManager.getCachedArtworkUri(track.id)
                         effectiveTrack = track.copy(
                             title = bestMeta.title,
                             artist = bestMeta.artist.ifBlank { track.artist },
                             album = bestMeta.album.ifBlank { track.album },
                             albumArtist = bestMeta.albumArtist.ifBlank { track.albumArtist },
                             year = bestMeta.year.ifBlank { track.year },
-                            genre = bestMeta.genre.ifBlank { track.genre }
+                            genre = bestMeta.genre.ifBlank { track.genre },
+                            albumArtUri = cachedArt ?: track.albumArtUri
                         )
+                        allRawTracks = allRawTracks.map { if (it.id == effectiveTrack.id) effectiveTrack else it }
                     }
+                } else {
+                    skippedCount++
                 }
 
-                // 2. 보완된 메타데이터로 LRCLIB 가사 검색 및 오디오 태그 임베딩
-                val lyricCandidates = container.lyricsRepository.searchOnlineCandidates(effectiveTrack)
-                val bestLyrics = lyricCandidates.firstOrNull()?.bestLyricsText
+                // 2. 교차 검증된 가사 우선 사용 (없을 시 LRCLIB 검색) 후 오디오 태그 임베딩
+                val bestLyrics = bestMeta?.verifiedLyricsText?.takeIf { it.isNotBlank() }
+                    ?: container.lyricsRepository.searchOnlineCandidates(effectiveTrack)
+                        .firstOrNull()?.bestLyricsText
                 if (!bestLyrics.isNullOrBlank()) {
                     val lyricRes = container.lyricsRepository.saveAndEmbedLyrics(effectiveTrack, bestLyrics, 0L)
                     if (lyricRes is TagWriteResult.Success) {
@@ -1107,6 +1157,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 _uiState.update { state ->
                     state.copy(
                         tracks = state.tracks.map { if (it.id == effectiveTrack.id) effectiveTrack else it },
+                        queue = state.queue.map { if (it.id == effectiveTrack.id) effectiveTrack else it },
+                        currentTrack = if (state.currentTrack?.id == effectiveTrack.id) effectiveTrack else state.currentTrack,
                         batchProgress = state.batchProgress.copy(
                             processedCount = index + 1,
                             taggedCount = taggedCount,
@@ -1116,11 +1168,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
 
+            val skippedSuffix = if (skippedCount > 0) " (확인 필요 ${skippedCount}곡 건너뜀)" else ""
             _uiState.update {
                 it.copy(
                     batchProgress = it.batchProgress.copy(
                         isRunning = false,
-                        completedMessage = "총 ${targets.size}곡 중 태그 ${taggedCount}곡, 가사 임베딩 ${lyricsCount}곡 완료"
+                        completedMessage = "총 ${targets.size}곡 중 검증 보완 ${taggedCount}곡 · 가사 ${lyricsCount}곡 완료$skippedSuffix"
                     )
                 )
             }

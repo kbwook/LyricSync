@@ -113,6 +113,7 @@ fun LibraryScreen(
     onOpenEqualizer: () -> Unit,
     onOpenAutoTag: (AudioTrack) -> Unit,
     onStartBatchAutoTag: () -> Unit,
+    onStartBatchAutoTagForTracks: (List<Long>) -> Unit,
     onCancelOrDismissBatch: () -> Unit,
     onCreatePlaylist: (String) -> Unit,
     onCreatePlaylistWithTracks: (String, List<Long>) -> Unit,
@@ -256,12 +257,24 @@ fun LibraryScreen(
                             onClick = {
                                 val ids = resolveSelectedTrackIds()
                                 if (ids.isNotEmpty()) {
+                                    exitSelectionMode()
+                                    onStartBatchAutoTagForTracks(ids)
+                                }
+                            },
+                            enabled = totalSelected > 0
+                        ) {
+                            Text("태그 보완")
+                        }
+                        TextButton(
+                            onClick = {
+                                val ids = resolveSelectedTrackIds()
+                                if (ids.isNotEmpty()) {
                                     pendingTrackIdsForPlaylist = ids
                                 }
                             },
                             enabled = totalSelected > 0
                         ) {
-                            Text("재생목록 추가")
+                            Text("목록 추가")
                         }
                     }
                 )
@@ -492,7 +505,8 @@ fun LibraryScreen(
                                                 selectionMode = false,
                                                 isSelected = false,
                                                 onClick = { onPlayTracks(plTracks, idx) },
-                                                onLongClick = {}
+                                                onLongClick = {},
+                                                onOpenAutoTag = { onOpenAutoTag(track) }
                                             )
                                         }
                                         IconButton(onClick = { pendingRemovePlaylistTrack = activePlaylist to track }) {
@@ -536,7 +550,9 @@ fun LibraryScreen(
                                     onLongClick = {
                                         selectionMode = true
                                         if (track.id !in selectedTrackIds) selectedTrackIds.add(track.id)
-                                    }
+                                    },
+                                    onOpenAutoTag = { onOpenAutoTag(track) },
+                                    onAddToPlaylist = { pendingTrackIdsForPlaylist = listOf(track.id) }
                                 )
                             }
                         }
@@ -597,7 +613,9 @@ fun LibraryScreen(
                                                 onLongClick = {
                                                     selectionMode = true
                                                     if (track.id !in selectedTrackIds) selectedTrackIds.add(track.id)
-                                                }
+                                                },
+                                                onOpenAutoTag = { onOpenAutoTag(track) },
+                                                onAddToPlaylist = { pendingTrackIdsForPlaylist = listOf(track.id) }
                                             )
                                         }
                                     }
@@ -653,7 +671,9 @@ fun LibraryScreen(
                                             onLongClick = {
                                                 selectionMode = true
                                                 if (track.id !in selectedTrackIds) selectedTrackIds.add(track.id)
-                                            }
+                                            },
+                                            onOpenAutoTag = { onOpenAutoTag(track) },
+                                            onAddToPlaylist = { pendingTrackIdsForPlaylist = listOf(track.id) }
                                         )
                                     }
                                 }
@@ -708,7 +728,9 @@ fun LibraryScreen(
                                             onLongClick = {
                                                 selectionMode = true
                                                 if (track.id !in selectedTrackIds) selectedTrackIds.add(track.id)
-                                            }
+                                            },
+                                            onOpenAutoTag = { onOpenAutoTag(track) },
+                                            onAddToPlaylist = { pendingTrackIdsForPlaylist = listOf(track.id) }
                                         )
                                     }
                                 }
@@ -763,7 +785,9 @@ fun LibraryScreen(
                                             onLongClick = {
                                                 selectionMode = true
                                                 if (track.id !in selectedTrackIds) selectedTrackIds.add(track.id)
-                                            }
+                                            },
+                                            onOpenAutoTag = { onOpenAutoTag(track) },
+                                            onAddToPlaylist = { pendingTrackIdsForPlaylist = listOf(track.id) }
                                         )
                                     }
                                 }
@@ -978,13 +1002,17 @@ private fun TrackRow(
     selectionMode: Boolean,
     isSelected: Boolean,
     onClick: () -> Unit,
-    onLongClick: () -> Unit
+    onLongClick: () -> Unit,
+    onOpenAutoTag: (() -> Unit)? = null,
+    onAddToPlaylist: (() -> Unit)? = null
 ) {
+    var showMenu by remember { mutableStateOf(false) }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -1018,6 +1046,43 @@ private fun TrackRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+
+        if (!selectionMode && (onOpenAutoTag != null || onAddToPlaylist != null)) {
+            Box {
+                IconButton(onClick = { showMenu = true }) {
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = "곡 메뉴",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                DropdownMenu(
+                    expanded = showMenu,
+                    onDismissRequest = { showMenu = false }
+                ) {
+                    if (onOpenAutoTag != null) {
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.Default.AutoFixHigh, contentDescription = null) },
+                            text = { Text("곡 정보 · 스마트 태그 보완") },
+                            onClick = {
+                                showMenu = false
+                                onOpenAutoTag()
+                            }
+                        )
+                    }
+                    if (onAddToPlaylist != null) {
+                        DropdownMenuItem(
+                            leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = null) },
+                            text = { Text("재생목록에 추가") },
+                            onClick = {
+                                showMenu = false
+                                onAddToPlaylist()
+                            }
+                        )
+                    }
+                }
+            }
         }
     }
 }

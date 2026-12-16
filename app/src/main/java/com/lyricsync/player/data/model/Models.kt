@@ -98,6 +98,7 @@ data class LyricsCandidate(
 }
 
 enum class MetadataSource {
+    LYRICS_REVERSE_LOOKUP,
     FILENAME_HEURISTIC,
     ITUNES_SEARCH,
     MUSICBRAINZ,
@@ -115,7 +116,9 @@ data class MetadataCandidate(
     val durationMs: Long = 0L,
     val artworkUrl: String? = null,
     val source: MetadataSource,
-    val confidence: Int = 0
+    val confidence: Int = 0,
+    val lyricsVerified: Boolean = false,
+    val verifiedLyricsText: String? = null
 )
 
 sealed class TagWriteResult {

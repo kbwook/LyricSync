@@ -447,11 +447,19 @@ fun TagManagementDialog(
     onStartBatchAutoTag: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    var onlyMissing by remember { mutableStateOf(true) }
-    val displayList = remember(tracks, onlyMissing) {
-        if (onlyMissing) tracks.filter { it.hasMissingBasicTags } else tracks
-    }
     val missingCount = remember(tracks) { tracks.count { it.hasMissingBasicTags } }
+    var onlyMissing by remember { mutableStateOf(missingCount > 0) }
+    var query by remember { mutableStateOf("") }
+    val displayList = remember(tracks, onlyMissing, query) {
+        val base = if (onlyMissing) tracks.filter { it.hasMissingBasicTags } else tracks
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) base else base.filter {
+            it.title.lowercase().contains(q) ||
+                it.artist.lowercase().contains(q) ||
+                it.album.lowercase().contains(q) ||
+                it.displayName.lowercase().contains(q)
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -502,6 +510,16 @@ fun TagManagementDialog(
                     Text("태그 누락 곡만 표시", style = MaterialTheme.typography.bodyMedium)
                     Switch(checked = onlyMissing, onCheckedChange = { onlyMissing = it })
                 }
+
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("곡 제목, 가수, 파일명 검색...") },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
 
                 Spacer(Modifier.height(6.dp))
                 if (displayList.isEmpty()) {

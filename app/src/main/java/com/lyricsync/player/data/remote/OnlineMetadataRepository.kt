@@ -15,29 +15,92 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 /**
- * 오디오 파일에 제목/가수/그룹 등 기본 태그가 누락되었을 때
- * 1) 파일명/폴더 휴리스틱 추론 결과와
- * 2) 인터넷 공개 음악 DB (iTunes Search API + MusicBrainz API) 검색 결과를
- * 통합하여 추천 후보를 반환하는 리포지토리.
+ * 오디오 파일의 태그를 정확하게 보완하기 위해
+ * 1) 기존 임베디드/.lrc 가사 역추적 (Lyrics-First)
+ * 2) 인터넷 공개 음악 DB (iTunes Search API + MusicBrainz API) 조회
+ * 3) 저장 전 LRCLIB 가사·재생길이 교차 검증 (Cross-Validation)
+ * 4) 파일명/폴더 휴리스틱 추론 (참고용)
+ * 을 통합하여 신뢰도 순으로 추천 후보를 반환하는 리포지토리.
  */
 class OnlineMetadataRepository(
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(12, TimeUnit.SECONDS)
         .build(),
-    private val gson: Gson = Gson()
+    private val gson: Gson = Gson(),
+    private val lrcLibClient: LrcLibApiClient = LrcLibApiClient()
 ) {
 
+    companion object {
+        private val LRC_TAG_REGEX = Regex("""\[[^\]]*]""")
+
+        /**
+         * 임베디드 가사 또는 LRC 원문에서 역추적 검색에 적합한 대표 가사 구절을 추출합니다.
+         */
+        fun extractRepresentativeLyricQuery(rawLyrics: String?): String? {
+            if (rawLyrics.isNullOrBlank()) return null
+            val cleanLines = rawLyrics.lineSequence()
+                .map { LRC_TAG_REGEX.replace(it, "").trim() }
+                .filter { line ->
+                    line.length in 8..50 &&
+                        !line.startsWith("작사") &&
+                        !line.startsWith("작곡") &&
+                        !line.startsWith("편곡") &&
+                        line.any { it.isLetterOrDigit() }
+                }
+                .distinct()
+                .toList()
+            if (cleanLines.isEmpty()) return null
+            // 도입부 크레딧/허밍을 피하기 위해 초반~중반의 의미 있는 1~2줄 선택
+            val startIdx = if (cleanLines.size >= 4) 1 else 0
+            return cleanLines.drop(startIdx).take(2).joinToString(" ").take(70).trim().takeIf { it.length >= 8 }
+        }
+    }
+
     /**
-     * 트랙의 파일명/폴더 추론 + 인터넷 검색 후보를 신뢰도 순으로 반환합니다.
+     * 가사 역추적 + 온라인 DB 조회 + LRCLIB 교차 검증 + 파일명 추론 결과를 신뢰도 순으로 반환합니다.
      */
     suspend fun suggestMetadata(
         track: AudioTrack,
-        customQuery: String? = null
+        customQuery: String? = null,
+        existingLyricsText: String? = null
     ): List<MetadataCandidate> = withContext(Dispatchers.IO) {
         val results = mutableListOf<MetadataCandidate>()
 
-        // 1단계: 파일명·폴더 휴리스틱 추론
+        // 0단계: 기존 임베디드/.lrc 가사가 있으면 가사 구절로 실제 곡을 먼저 역추적 (Lyrics-First)
+        if (customQuery.isNullOrBlank() && !existingLyricsText.isNullOrBlank()) {
+            val lyricPhrase = extractRepresentativeLyricQuery(existingLyricsText)
+            if (!lyricPhrase.isNullOrBlank()) {
+                val lrcHits = lrcLibClient.searchCandidates(
+                    query = lyricPhrase,
+                    targetDurationMs = track.durationMs
+                ).take(3)
+                for (hit in lrcHits) {
+                    if (hit.trackName.isBlank() || hit.artistName.isBlank()) continue
+                    val itunesEnrich = searchItunes("${hit.artistName} ${hit.trackName}", track.durationMs)
+                        .firstOrNull()
+                    results.add(
+                        MetadataCandidate(
+                            title = itunesEnrich?.title ?: hit.trackName,
+                            artist = itunesEnrich?.artist ?: hit.artistName,
+                            album = itunesEnrich?.album?.ifBlank { hit.albumName } ?: hit.albumName,
+                            albumArtist = itunesEnrich?.albumArtist?.ifBlank { hit.artistName } ?: hit.artistName,
+                            year = itunesEnrich?.year.orEmpty(),
+                            genre = itunesEnrich?.genre.orEmpty(),
+                            trackNumber = itunesEnrich?.trackNumber.orEmpty(),
+                            durationMs = if (hit.durationSec > 0) (hit.durationSec * 1000.0).toLong() else (itunesEnrich?.durationMs ?: 0L),
+                            artworkUrl = itunesEnrich?.artworkUrl,
+                            source = MetadataSource.LYRICS_REVERSE_LOOKUP,
+                            confidence = (85 + (hit.matchScore / 8)).coerceIn(85, 99),
+                            lyricsVerified = true,
+                            verifiedLyricsText = hit.bestLyricsText
+                        )
+                    )
+                }
+            }
+        }
+
+        // 1단계: 파일명·폴더 휴리스틱 추론 (참고용 후보, 일괄 자동 저장에는 미사용)
         val heuristic = FilenameMetadataParser.parse(track.displayName, track.folderPath)
         results.add(heuristic)
 
@@ -63,6 +126,35 @@ class OnlineMetadataRepository(
                     .ifBlank { track.displayName.substringBeforeLast('.') }
             }
 
+        // 사용자가 가사 구절을 직접 입력한 경우 LRCLIB에서도 동시 역추적
+        if (!customQuery.isNullOrBlank()) {
+            val lrcCustomHits = lrcLibClient.searchCandidates(
+                query = customQuery.trim(),
+                targetDurationMs = track.durationMs
+            ).take(2)
+            for (hit in lrcCustomHits) {
+                if (hit.trackName.isBlank() || hit.artistName.isBlank()) continue
+                val itunesEnrich = searchItunes("${hit.artistName} ${hit.trackName}", track.durationMs).firstOrNull()
+                results.add(
+                    MetadataCandidate(
+                        title = itunesEnrich?.title ?: hit.trackName,
+                        artist = itunesEnrich?.artist ?: hit.artistName,
+                        album = itunesEnrich?.album?.ifBlank { hit.albumName } ?: hit.albumName,
+                        albumArtist = itunesEnrich?.albumArtist?.ifBlank { hit.artistName } ?: hit.artistName,
+                        year = itunesEnrich?.year.orEmpty(),
+                        genre = itunesEnrich?.genre.orEmpty(),
+                        trackNumber = itunesEnrich?.trackNumber.orEmpty(),
+                        durationMs = if (hit.durationSec > 0) (hit.durationSec * 1000.0).toLong() else (itunesEnrich?.durationMs ?: 0L),
+                        artworkUrl = itunesEnrich?.artworkUrl,
+                        source = MetadataSource.LYRICS_REVERSE_LOOKUP,
+                        confidence = (82 + (hit.matchScore / 8)).coerceIn(82, 98),
+                        lyricsVerified = true,
+                        verifiedLyricsText = hit.bestLyricsText
+                    )
+                )
+            }
+        }
+
         // 3단계: iTunes Search API (K-Pop / 글로벌 곡 정확도 및 속도 우수)
         val itunesMatches = searchItunes(searchTerm, track.durationMs)
         results.addAll(itunesMatches)
@@ -74,18 +166,61 @@ class OnlineMetadataRepository(
             results.addAll(searchMusicBrainz(mbTitle, mbArtist, track.durationMs))
         }
 
-        results
-            .distinctBy { "${it.title.lowercase()}|${it.artist.lowercase()}|${it.album.lowercase()}|${it.source}" }
-            .sortedByDescending { it.confidence }
+        // 5단계: 상위 온라인 후보에 대해 태그 저장 전 LRCLIB 가사·재생길이 교차 검증
+        val deduped = results
+            .distinctBy { "${it.title.lowercase()}|${it.artist.lowercase()}|${it.album.lowercase()}" }
+            .toMutableList()
+
+        val topOnlineIndices = deduped.indices
+            .filter { i ->
+                val c = deduped[i]
+                c.source != MetadataSource.FILENAME_HEURISTIC && !c.lyricsVerified
+            }
+            .sortedByDescending { deduped[it].confidence }
+            .take(3)
+
+        for (idx in topOnlineIndices) {
+            val cand = deduped[idx]
+            val lrcExact = lrcLibClient.getExactMatch(
+                trackName = cand.title,
+                artistName = cand.artist,
+                albumName = cand.album,
+                durationMs = track.durationMs
+            )
+            if (lrcExact != null && lrcExact.bestLyricsText.isNotBlank()) {
+                val durationOk = track.durationMs <= 0L || lrcExact.durationSec <= 0.0 ||
+                    abs((track.durationMs / 1000.0) - lrcExact.durationSec) <= 6.0
+                if (durationOk) {
+                    deduped[idx] = cand.copy(
+                        lyricsVerified = true,
+                        verifiedLyricsText = lrcExact.bestLyricsText,
+                        confidence = (cand.confidence + 12).coerceAtMost(99)
+                    )
+                }
+            }
+        }
+
+        deduped.sortedWith(
+            compareByDescending<MetadataCandidate> { it.lyricsVerified }
+                .thenByDescending { it.source != MetadataSource.FILENAME_HEURISTIC }
+                .thenByDescending { it.confidence }
+        )
     }
 
     /**
-     * 재생 중 자동 태그·앨범아트 보완을 위해 오매칭 위험이 낮은 최상위 온라인 후보를 선별합니다.
+     * 재생 중 / 일괄 자동 태그 보완을 위해 오매칭 위험이 낮은 최상위 검증 온라인 후보만 선별합니다.
+     * 단순 파일명 추론(FILENAME_HEURISTIC) 결과는 절대 반환하지 않습니다.
      */
-    suspend fun findBestAutomaticMatch(track: AudioTrack): MetadataCandidate? {
-        val candidates = suggestMetadata(track)
+    suspend fun findBestAutomaticMatch(
+        track: AudioTrack,
+        existingLyricsText: String? = null
+    ): MetadataCandidate? {
+        val candidates = suggestMetadata(track, existingLyricsText = existingLyricsText)
         val online = candidates.filter { it.source != MetadataSource.FILENAME_HEURISTIC }
         if (online.isEmpty()) return null
+
+        // 가사 역추적 또는 LRCLIB 가사·길이 교차 검증 통과 후보는 최우선 신뢰
+        online.firstOrNull { it.lyricsVerified && it.confidence >= 78 }?.let { return it }
 
         val heuristic = FilenameMetadataParser.parse(track.displayName, track.folderPath)
         val refTitle = normalizeForMatch(
@@ -117,9 +252,9 @@ class OnlineMetadataRepository(
                 abs(track.durationMs - cand.durationMs) <= 6_000L
 
             when {
-                titleMatches && artistMatches -> cand.confidence >= 70
-                titleMatches && durationClose -> cand.confidence >= 80
-                else -> cand.confidence >= 90 && (titleMatches || artistMatches)
+                titleMatches && artistMatches -> cand.confidence >= 72
+                titleMatches && durationClose -> cand.confidence >= 82
+                else -> cand.confidence >= 92 && (titleMatches || artistMatches)
             }
         }
     }
