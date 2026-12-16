@@ -5,6 +5,22 @@ All notable changes to **LyricSync** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.12.0] - 2026-12-16
+
+### Added
+- **Gemini AI 파일명/폴더명 스마트 분류 (`gemini-2.5-flash-lite`)**:
+  - 파일명·폴더 경로·원본 태그에서 노래 제목, 가수, 그룹, 앨범 타이틀을 Gemini AI로 정확히 분류한 뒤 iTunes · LRCLIB에서 공식 태그·자켓·싱크 가사 검색
+  - 빌드 시 외부 `api_key.txt` 또는 `GEMINI_API_KEY` 환경변수에서 기본 API 키를 안전하게 주입(Git 저장소 미포함)하며, `환경 설정 > Gemini AI 스마트 분류`에서 다른 키로 변경·연결 테스트·기본 키 복원 가능
+
+### Fixed
+- **삭제·수동 수정한 가사/태그 재덮어쓰기 방지**:
+  - 가사를 초기화(삭제)한 곡은 `자동 가사 검색 제외 목록`에 영구 저장해 재재생하거나 앱을 재시작해도 잘못된 가사가 다시 입력되지 않도록 수정
+  - 태그를 수동 수정/저장한 곡은 `자동 태그 보완 보호 목록`에 영구 등록해 백그라운드 자동 덮어쓰기 차단
+  - 자동 가사 검색 시 재생 시간(±7초) 및 제목 일치도 엄격 검증을 통과한 후보만 자동 저장
+
+### Removed
+- **온디바이스 Whisper 음원 가사 추출 제거**: 전주가 길거나 비트가 강한 곡에서 인식률이 낮은 `sherpa-onnx` Whisper 모듈을 제거하고 APK 용량을 ~3MB대로 경량화
+
 ## [1.11.0] - 2026-12-16
 
 ### Added

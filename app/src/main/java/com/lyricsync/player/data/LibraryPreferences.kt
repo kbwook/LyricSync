@@ -1,6 +1,7 @@
 package com.lyricsync.player.data
 
 import android.content.Context
+import com.lyricsync.player.BuildConfig
 
 /**
  * 앱 전역 라이브러리 및 가사 동작 옵션을 영속 저장하는 설정 저장소.
@@ -20,6 +21,9 @@ class LibraryPreferences(context: Context) {
         private const val KEY_AUTO_FETCH_METADATA_ART = "auto_fetch_metadata_art"
         private const val KEY_KEEP_SCREEN_ON = "keep_screen_on_while_playing"
         private const val KEY_ANDROID_AUTO_LYRICS = "android_auto_lyrics"
+        private const val KEY_CUSTOM_GEMINI_API_KEY = "custom_gemini_api_key"
+        private const val KEY_LYRICS_AUTO_DISABLED_IDS = "lyrics_auto_fetch_disabled_ids"
+        private const val KEY_METADATA_AUTO_DISABLED_IDS = "metadata_auto_enrich_disabled_ids"
     }
 
     fun getExcludedFolders(): Set<String> {
@@ -111,5 +115,60 @@ class LibraryPreferences(context: Context) {
 
     fun setAndroidAutoLyricsEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_ANDROID_AUTO_LYRICS, enabled).apply()
+    }
+
+    /** 사용자가 직접 지정한 Gemini API 키 (비어 있으면 빌드 시 주입된 기본 키 사용) */
+    fun getCustomGeminiApiKey(): String {
+        return prefs.getString(KEY_CUSTOM_GEMINI_API_KEY, "")?.trim().orEmpty()
+    }
+
+    fun setCustomGeminiApiKey(apiKey: String) {
+        prefs.edit().putString(KEY_CUSTOM_GEMINI_API_KEY, apiKey.trim()).apply()
+    }
+
+    fun hasCustomGeminiApiKey(): Boolean = getCustomGeminiApiKey().isNotBlank()
+
+    fun getDefaultGeminiApiKey(): String = BuildConfig.DEFAULT_GEMINI_API_KEY.trim()
+
+    fun getEffectiveGeminiApiKey(): String {
+        return getCustomGeminiApiKey().ifBlank { getDefaultGeminiApiKey() }
+    }
+
+    /** 가사를 삭제/초기화한 곡은 재재생 시 자동으로 다시 검색·임베딩하지 않도록 영구 제외 */
+    fun isLyricsAutoFetchDisabled(trackId: Long): Boolean {
+        val set = prefs.getStringSet(KEY_LYRICS_AUTO_DISABLED_IDS, emptySet()) ?: emptySet()
+        return trackId.toString() in set
+    }
+
+    fun disableLyricsAutoFetch(trackId: Long) {
+        val updated = (prefs.getStringSet(KEY_LYRICS_AUTO_DISABLED_IDS, emptySet()) ?: emptySet()).toMutableSet()
+        updated.add(trackId.toString())
+        prefs.edit().putStringSet(KEY_LYRICS_AUTO_DISABLED_IDS, updated).apply()
+    }
+
+    fun enableLyricsAutoFetch(trackId: Long) {
+        val updated = (prefs.getStringSet(KEY_LYRICS_AUTO_DISABLED_IDS, emptySet()) ?: emptySet()).toMutableSet()
+        if (updated.remove(trackId.toString())) {
+            prefs.edit().putStringSet(KEY_LYRICS_AUTO_DISABLED_IDS, updated).apply()
+        }
+    }
+
+    /** 태그를 수동 수정/초기화한 곡은 재재생 시 자동으로 덮어쓰지 않도록 영구 보호 */
+    fun isMetadataAutoEnrichDisabled(trackId: Long): Boolean {
+        val set = prefs.getStringSet(KEY_METADATA_AUTO_DISABLED_IDS, emptySet()) ?: emptySet()
+        return trackId.toString() in set
+    }
+
+    fun disableMetadataAutoEnrich(trackId: Long) {
+        val updated = (prefs.getStringSet(KEY_METADATA_AUTO_DISABLED_IDS, emptySet()) ?: emptySet()).toMutableSet()
+        updated.add(trackId.toString())
+        prefs.edit().putStringSet(KEY_METADATA_AUTO_DISABLED_IDS, updated).apply()
+    }
+
+    fun enableMetadataAutoEnrich(trackId: Long) {
+        val updated = (prefs.getStringSet(KEY_METADATA_AUTO_DISABLED_IDS, emptySet()) ?: emptySet()).toMutableSet()
+        if (updated.remove(trackId.toString())) {
+            prefs.edit().putStringSet(KEY_METADATA_AUTO_DISABLED_IDS, updated).apply()
+        }
     }
 }

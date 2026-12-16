@@ -24,6 +24,7 @@ import com.lyricsync.player.data.db.PlaylistEntity
 import com.lyricsync.player.data.db.PlaylistTrackEntity
 import com.lyricsync.player.data.db.ResumePositionEntity
 import com.lyricsync.player.data.remote.AppUpdateInfo
+import com.lyricsync.player.data.remote.GeminiMetadataClassifier
 import com.lyricsync.player.data.remote.UpdateCheckResult
 import com.lyricsync.player.data.tag.FilenameMetadataParser
 import com.lyricsync.player.data.model.AbRepeatState
@@ -107,15 +108,14 @@ data class LyricSyncUiState(
     val autoTagTargetTrack: AudioTrack? = null,
     val metadataCandidates: List<MetadataCandidate> = emptyList(),
     val isSearchingMetadata: Boolean = false,
-    val extractedAudioLyricsPreview: String? = null,
     val batchProgress: BatchProgressState = BatchProgressState(),
 
-    // 온디바이스 Whisper AI 가사 인식 모델 상태
-    val isWhisperModelReady: Boolean = false,
-    val whisperModelSizeMb: Int = 0,
-    val isDownloadingWhisperModel: Boolean = false,
-    val whisperDownloadProgress: Int = 0,
-    val whisperStatusText: String? = null,
+    // Gemini AI 스마트 분류 API 키 상태
+    val geminiApiKeyMasked: String = "",
+    val isUsingCustomGeminiKey: Boolean = false,
+    val hasDefaultGeminiKey: Boolean = false,
+    val isTestingGeminiKey: Boolean = false,
+    val geminiTestStatus: String? = null,
 
     // jetAudio+ 스타일 음장(DSP) & 출력 기기 프로파일 & 전환 설정
     val dspSettings: DspSettings = DspSettings(),
@@ -177,9 +177,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var sleepTimerJob: Job? = null
     private var allRawTracks: List<AudioTrack> = emptyList()
     private val autoMetadataAttemptedIds = mutableSetOf<Long>()
-    private val whisperAttemptedIds = mutableSetOf<Long>()
 
     init {
+        val effectiveGeminiKey = container.libraryPreferences.getEffectiveGeminiApiKey()
         _uiState.update {
             it.copy(
                 excludedFolders = container.libraryPreferences.getExcludedFolders(),
@@ -193,8 +193,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 keepScreenOnWhilePlaying = container.libraryPreferences.isKeepScreenOnWhilePlaying(),
                 androidAutoLyricsEnabled = container.libraryPreferences.isAndroidAutoLyricsEnabled(),
                 hasAllFilesAccess = container.audioTagManager.hasAllFilesAccess(),
-                isWhisperModelReady = container.whisperRecognizer.isModelReady(),
-                whisperModelSizeMb = container.whisperRecognizer.getInstalledModelSizeMb()
+                geminiApiKeyMasked = GeminiMetadataClassifier.maskApiKey(effectiveGeminiKey),
+                isUsingCustomGeminiKey = container.libraryPreferences.hasCustomGeminiApiKey(),
+                hasDefaultGeminiKey = container.libraryPreferences.getDefaultGeminiApiKey().isNotBlank()
             )
         }
         initOutputDeviceProfiles()
@@ -481,158 +482,50 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(androidAutoLyricsEnabled = enabled) }
     }
 
-    // ==================== 온디바이스 Whisper AI 가사 인식 모델 ====================
+    // ==================== Gemini AI API 키 관리 ====================
 
-    fun downloadWhisperModel() {
-        if (_uiState.value.isDownloadingWhisperModel) return
-        viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    isDownloadingWhisperModel = true,
-                    whisperDownloadProgress = 0,
-                    whisperStatusText = "온디바이스 AI 모델 다운로드 준비 중..."
-                )
-            }
-            val ok = container.whisperRecognizer.downloadModel { pct, status ->
-                _uiState.update {
-                    it.copy(
-                        whisperDownloadProgress = pct,
-                        whisperStatusText = status
-                    )
-                }
-            }
-            val ready = container.whisperRecognizer.isModelReady()
-            _uiState.update {
-                it.copy(
-                    isDownloadingWhisperModel = false,
-                    isWhisperModelReady = ready,
-                    whisperModelSizeMb = container.whisperRecognizer.getInstalledModelSizeMb(),
-                    whisperStatusText = if (ok && ready) {
-                        "온디바이스 AI 모델 준비 완료 (${container.whisperRecognizer.getInstalledModelSizeMb()}MB)"
-                    } else {
-                        "AI 모델 다운로드에 실패했습니다. 네트워크 상태를 확인 후 다시 시도해 주세요."
-                    }
-                )
-            }
-            if (ok && ready) {
-                whisperAttemptedIds.clear()
-                showMessage("온디바이스 AI 가사 인식 모델이 준비되었습니다.")
-            }
+    fun saveCustomGeminiApiKey(rawKey: String) {
+        container.libraryPreferences.setCustomGeminiApiKey(rawKey)
+        val effective = container.libraryPreferences.getEffectiveGeminiApiKey()
+        _uiState.update {
+            it.copy(
+                geminiApiKeyMasked = GeminiMetadataClassifier.maskApiKey(effective),
+                isUsingCustomGeminiKey = container.libraryPreferences.hasCustomGeminiApiKey(),
+                geminiTestStatus = if (rawKey.isBlank()) "기본 키로 전환되었습니다." else "사용자 지정 Gemini API 키가 저장되었습니다."
+            )
         }
     }
 
-    fun deleteWhisperModel() {
-        viewModelScope.launch {
-            container.whisperRecognizer.deleteModel()
-            _uiState.update {
-                it.copy(
-                    isWhisperModelReady = false,
-                    whisperModelSizeMb = 0,
-                    whisperDownloadProgress = 0,
-                    whisperStatusText = "온디바이스 AI 모델이 삭제되었습니다."
-                )
-            }
+    fun resetGeminiApiKeyToDefault() {
+        container.libraryPreferences.setCustomGeminiApiKey("")
+        val effective = container.libraryPreferences.getEffectiveGeminiApiKey()
+        _uiState.update {
+            it.copy(
+                geminiApiKeyMasked = GeminiMetadataClassifier.maskApiKey(effective),
+                isUsingCustomGeminiKey = false,
+                geminiTestStatus = if (effective.isNotBlank()) "앱 기본 Gemini API 키로 복원되었습니다." else "설정된 기본 API 키가 없습니다."
+            )
         }
     }
 
-    /**
-     * AutoTagDialog에서 사용자가 직접 '음원에서 AI 가사 추출로 곡 찾기'를 눌렀을 때 실행.
-     */
-    fun identifyAutoTagTrackFromAudio() {
-        val track = _uiState.value.autoTagTargetTrack ?: return
-        if (!container.whisperRecognizer.isModelReady()) {
-            showMessage("먼저 환경 설정에서 온디바이스 AI 모델을 다운로드해 주세요.")
+    fun testGeminiApiKey(overrideKey: String? = null) {
+        val targetKey = overrideKey?.trim()?.takeIf { it.isNotBlank() }
+            ?: container.libraryPreferences.getEffectiveGeminiApiKey()
+        if (targetKey.isBlank()) {
+            _uiState.update { it.copy(geminiTestStatus = "테스트할 Gemini API 키가 없습니다.") }
             return
         }
         viewModelScope.launch {
+            _uiState.update { it.copy(isTestingGeminiKey = true, geminiTestStatus = "Gemini API 연결 확인 중...") }
+            val result = container.geminiClassifier.testApiKey(targetKey)
             _uiState.update {
                 it.copy(
-                    isSearchingMetadata = true,
-                    extractedAudioLyricsPreview = "음원 보컬 구간에서 가사 추출 중..."
-                )
-            }
-            val snippet = container.whisperRecognizer.extractLyricsSnippetFromAudio(track)
-            if (snippet.isNullOrBlank()) {
-                _uiState.update {
-                    it.copy(
-                        isSearchingMetadata = false,
-                        extractedAudioLyricsPreview = "음원에서 가사를 인식하지 못했습니다. (반주가 강하거나 연주곡일 수 있습니다)"
+                    isTestingGeminiKey = false,
+                    geminiTestStatus = result.fold(
+                        onSuccess = { msg -> msg },
+                        onFailure = { err -> err.localizedMessage ?: "연결 실패" }
                     )
-                }
-                return@launch
-            }
-            _uiState.update { it.copy(extractedAudioLyricsPreview = "추출된 가사: \"$snippet\"") }
-            val matched = container.onlineMetadataRepository.identifyByExtractedLyrics(track, snippet)
-            _uiState.update { state ->
-                val merged = (matched + state.metadataCandidates)
-                    .distinctBy { "${it.title.lowercase()}|${it.artist.lowercase()}" }
-                state.copy(
-                    metadataCandidates = merged,
-                    isSearchingMetadata = false
                 )
-            }
-            if (matched.isEmpty()) {
-                showMessage("추출된 가사로 일치하는 곡을 찾지 못했습니다. 검색어를 살짝 다듬어 보세요.")
-            }
-        }
-    }
-
-    /**
-     * 시퀀스 1 & 2 자동 폴백:
-     * 태그/정제 제목으로도 가사를 찾지 못했을 때, 온디바이스 Whisper AI가 음원에서 가사 일부를 추출해
-     * 곡을 식별하고 태그 + 전체 싱크 가사를 자동 업데이트합니다.
-     */
-    private fun fallbackIdentifyTrackByAudio(track: AudioTrack) {
-        if (!container.whisperRecognizer.isModelReady()) return
-        if (!whisperAttemptedIds.add(track.id)) return
-
-        viewModelScope.launch {
-            val snippet = container.whisperRecognizer.extractLyricsSnippetFromAudio(track) ?: return@launch
-            val best = container.onlineMetadataRepository.identifyByExtractedLyrics(track, snippet)
-                .firstOrNull { it.confidence >= 80 } ?: return@launch
-
-            val canWriteSilently = container.audioTagManager.hasAllFilesAccess()
-            var cachedArt = container.audioTagManager.getCachedArtworkUri(track.id)
-            if (canWriteSilently) {
-                val res = container.audioTagManager.writeMetadataToTag(
-                    track = track,
-                    candidate = best,
-                    embedArtwork = true,
-                    onlyFillMissing = false
-                )
-                if (res is TagWriteResult.Success) {
-                    cachedArt = container.audioTagManager.getCachedArtworkUri(track.id) ?: cachedArt
-                }
-            } else if (!best.artworkUrl.isNullOrBlank()) {
-                cachedArt = container.audioTagManager.downloadAndCacheArtwork(track.id, best.artworkUrl) ?: cachedArt
-            }
-
-            val updatedTrack = track.copy(
-                title = best.title.ifBlank { track.title },
-                artist = best.artist.ifBlank { track.artist },
-                album = best.album.ifBlank { track.album },
-                albumArtist = best.albumArtist.ifBlank { track.albumArtist },
-                year = best.year.ifBlank { track.year },
-                genre = best.genre.ifBlank { track.genre },
-                albumArtUri = cachedArt ?: track.albumArtUri
-            )
-            allRawTracks = allRawTracks.map { if (it.id == updatedTrack.id) updatedTrack else it }
-            _uiState.update { state ->
-                state.copy(
-                    tracks = state.tracks.map { if (it.id == updatedTrack.id) updatedTrack else it },
-                    queue = state.queue.map { if (it.id == updatedTrack.id) updatedTrack else it },
-                    currentTrack = if (state.currentTrack?.id == updatedTrack.id) updatedTrack else state.currentTrack
-                )
-            }
-
-            val fullLyrics = best.verifiedLyricsText
-            if (!fullLyrics.isNullOrBlank()) {
-                val parsed = LrcParser.parse(fullLyrics, LyricsSource.ONLINE_LRCLIB, 0L)
-                PlaybackLyricsBridge.publish(updatedTrack.id, parsed)
-                if (_uiState.value.currentTrack?.id == updatedTrack.id) {
-                    _uiState.update { it.copy(lyrics = parsed) }
-                }
-                embedLyricsToAudioTag(updatedTrack, fullLyrics, 0L, silentPermissionPrompt = true)
             }
         }
     }
@@ -728,6 +621,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
      */
     private fun autoEnrichTrackMetadataIfNeeded(track: AudioTrack) {
         if (!_uiState.value.autoFetchMetadataAndArt) return
+        if (container.libraryPreferences.isMetadataAutoEnrichDisabled(track.id)) return
         if (!container.audioTagManager.isFormatSupported(track.displayName)) return
         if (!autoMetadataAttemptedIds.add(track.id)) return
 
@@ -739,7 +633,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             val existingLyrics = runCatching {
                 container.lyricsRepository.loadLyricsForTrack(track, allowOnlineAutoFetch = false).document.rawText
             }.getOrNull()
-            val best = container.onlineMetadataRepository.findBestAutomaticMatch(track, existingLyrics) ?: return@launch
+            val geminiKey = container.libraryPreferences.getEffectiveGeminiApiKey()
+            val best = container.onlineMetadataRepository.findBestAutomaticMatch(
+                track = track,
+                existingLyricsText = existingLyrics,
+                geminiApiKey = geminiKey
+            ) ?: return@launch
 
             var cachedArtUri = container.audioTagManager.getCachedArtworkUri(track.id)
             val canWriteSilently = container.audioTagManager.hasAllFilesAccess()
@@ -981,7 +880,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun loadLyricsForTrack(track: AudioTrack) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingLyrics = true) }
-            val result = container.lyricsRepository.loadLyricsForTrack(track, allowOnlineAutoFetch = true)
+            val allowAuto = !container.libraryPreferences.isLyricsAutoFetchDisabled(track.id)
+            val geminiKey = container.libraryPreferences.getEffectiveGeminiApiKey()
+            val result = container.lyricsRepository.loadLyricsForTrack(
+                track = track,
+                allowOnlineAutoFetch = allowAuto,
+                geminiApiKey = geminiKey
+            )
             PlaybackLyricsBridge.publish(track.id, result.document)
             _uiState.update {
                 it.copy(
@@ -995,14 +900,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 // 제목에 "02. " 등 노이즈가 있었거나 기본 태그가 누락된 상태에서 가사 매칭에 성공한 경우 태그도 함께 정식 곡명으로 보정
                 val matched = result.matchedCandidate
                 if (_uiState.value.autoFetchMetadataAndArt &&
+                    !container.libraryPreferences.isMetadataAutoEnrichDisabled(track.id) &&
                     matched != null &&
                     (track.hasMissingBasicTags || FilenameMetadataParser.hasTitleNoise(track.title))
                 ) {
                     enrichTrackFromMatchedLyrics(track, matched)
                 }
-            } else if (result.document.isEmpty) {
-                // 태그·정제 제목으로도 가사를 찾지 못한 경우 온디바이스 Whisper AI로 음원에서 가사 추출 → 곡 식별 → 태그/가사 업데이트
-                fallbackIdentifyTrackByAudio(track)
             }
         }
     }
@@ -1080,6 +983,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val track = _uiState.value.currentTrack ?: return
         val raw = candidate.bestLyricsText
         if (raw.isBlank()) return
+        container.libraryPreferences.enableLyricsAutoFetch(track.id)
         val parsed = LrcParser.parse(raw, LyricsSource.ONLINE_LRCLIB, 0L)
         PlaybackLyricsBridge.publish(track.id, parsed)
         _uiState.update { it.copy(lyrics = parsed) }
@@ -1088,6 +992,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun saveEditedLyrics(rawLyrics: String) {
         val track = _uiState.value.currentTrack ?: return
+        container.libraryPreferences.enableLyricsAutoFetch(track.id)
         val parsed = LrcParser.parse(rawLyrics, LyricsSource.MANUAL_EDIT, 0L)
         PlaybackLyricsBridge.publish(track.id, parsed)
         _uiState.update { it.copy(lyrics = parsed) }
@@ -1102,6 +1007,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 showMessage("가사 파일을 읽지 못했습니다.")
                 return@launch
             }
+            container.libraryPreferences.enableLyricsAutoFetch(track.id)
             val parsed = LrcParser.parse(content, LyricsSource.LOCAL_LRC_FILE, 0L)
             PlaybackLyricsBridge.publish(track.id, parsed)
             _uiState.update { it.copy(lyrics = parsed) }
@@ -1140,11 +1046,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun resetLyrics() {
         val track = _uiState.value.currentTrack ?: return
         viewModelScope.launch {
+            // 삭제한 곡을 자동 가사 검색 제외 목록에 영구 등록해 재재생 시 잘못된 가사가 다시 저장되지 않도록 보호
+            container.libraryPreferences.disableLyricsAutoFetch(track.id)
+            val emptyDoc = LyricsDocument(emptyList(), "", false, LyricsSource.NONE)
+            PlaybackLyricsBridge.publish(track.id, emptyDoc)
             _uiState.update {
-                it.copy(lyrics = LyricsDocument(emptyList(), "", false, LyricsSource.NONE))
+                it.copy(lyrics = emptyDoc)
             }
             when (val res = container.lyricsRepository.clearLyrics(track)) {
-                is TagWriteResult.Success -> showMessage("오디오 태그의 가사를 초기화했습니다.")
+                is TagWriteResult.Success -> showMessage("가사를 초기화했습니다. (재재생 시 자동 가사 검색에서 제외됨)")
                 is TagWriteResult.RequiresWritePermission -> {
                     pendingTagAction = PendingTagAction.ClearLyrics(track)
                     _writePermissionRequest.tryEmit(res.intentSender)
@@ -1199,8 +1109,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             it.copy(
                 autoTagTargetTrack = track,
                 metadataCandidates = emptyList(),
-                isSearchingMetadata = true,
-                extractedAudioLyricsPreview = null
+                isSearchingMetadata = true
             )
         }
         viewModelScope.launch {
@@ -1211,10 +1120,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             } else {
                 null
             }
+            val geminiKey = container.libraryPreferences.getEffectiveGeminiApiKey()
             val candidates = container.onlineMetadataRepository.suggestMetadata(
                 track = track,
                 customQuery = customQuery,
-                existingLyricsText = existingLyrics
+                existingLyricsText = existingLyrics,
+                geminiApiKey = geminiKey
             )
             _uiState.update {
                 it.copy(
@@ -1256,8 +1167,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                             currentTrack = if (state.currentTrack?.id == updatedTrack.id) updatedTrack else state.currentTrack
                         )
                     }
+                    // 사용자가 직접 태그를 저장한 곡은 백그라운드 자동 보완이 임의로 덮어쓰지 않도록 보호
+                    container.libraryPreferences.disableMetadataAutoEnrich(track.id)
                     showMessage("오디오 태그(제목/가수/앨범)를 업데이트했습니다.")
                     if (autoFetchLyricsAfter) {
+                        container.libraryPreferences.enableLyricsAutoFetch(updatedTrack.id)
                         val preVerifiedLyrics = candidate.verifiedLyricsText
                         if (!preVerifiedLyrics.isNullOrBlank()) {
                             embedLyricsToAudioTag(updatedTrack, preVerifiedLyrics, 0L, silentPermissionPrompt = true)
@@ -1350,20 +1264,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
 
-                // 1. 기존 가사 역추적 + 온라인 DB & LRCLIB 가사·재생길이 교차 검증
-                //    실패 시 온디바이스 Whisper AI가 설치되어 있으면 음원에서 가사 추출 → 곡 식별 폴백
+                // 1. Gemini AI 파일명 분류 + 기존 가사 역추적 + 온라인 DB & LRCLIB 교차 검증
                 val existingLyrics = runCatching {
                     container.lyricsRepository.loadLyricsForTrack(track, allowOnlineAutoFetch = false).document.rawText
                 }.getOrNull()
-                var bestMeta = container.onlineMetadataRepository.findBestAutomaticMatch(track, existingLyrics)
-                if (bestMeta == null && container.whisperRecognizer.isModelReady()) {
-                    val snippet = container.whisperRecognizer.extractLyricsSnippetFromAudio(track)
-                    if (!snippet.isNullOrBlank()) {
-                        bestMeta = container.onlineMetadataRepository
-                            .identifyByExtractedLyrics(track, snippet)
-                            .firstOrNull { it.confidence >= 80 }
-                    }
-                }
+                val geminiKey = container.libraryPreferences.getEffectiveGeminiApiKey()
+                val bestMeta = container.onlineMetadataRepository.findBestAutomaticMatch(
+                    track = track,
+                    existingLyricsText = existingLyrics,
+                    geminiApiKey = geminiKey
+                )
                 var effectiveTrack = track
                 if (bestMeta != null && bestMeta.title.isNotBlank()) {
                     val writeRes = container.audioTagManager.writeMetadataToTag(track, bestMeta)

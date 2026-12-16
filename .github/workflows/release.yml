@@ -29,19 +29,12 @@ jobs:
           sed -i 's/\r$//' gradlew
           chmod +x gradlew
 
-      - name: Download sherpa-onnx Android AAR
-        run: |
-          mkdir -p app/libs
-          if [ ! -f app/libs/sherpa-onnx-2.0.4.aar ]; then
-            curl -fL "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar" \
-              -o app/libs/sherpa-onnx-2.0.4.aar
-          fi
-          ls -lh app/libs/
-
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest --no-daemon
 
       - name: Build signed Release APK
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: ./gradlew assembleRelease --no-daemon
 
       - name: Prepare versioned APK & SHA-256 checksum

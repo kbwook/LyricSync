@@ -9,12 +9,14 @@ import com.lyricsync.player.data.model.LyricsCandidate
 import com.lyricsync.player.data.model.LyricsDocument
 import com.lyricsync.player.data.model.LyricsSource
 import com.lyricsync.player.data.model.TagWriteResult
+import com.lyricsync.player.data.remote.GeminiMetadataClassifier
 import com.lyricsync.player.data.remote.LrcLibApiClient
 import com.lyricsync.player.data.tag.AudioTagManager
 import com.lyricsync.player.data.tag.FilenameMetadataParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.math.abs
 
 /**
  * DDMusic 스타일 다단계 가사 리졸버 & 오디오 태그 직접 임베딩 리포지토리.
@@ -29,7 +31,8 @@ class LyricsRepository(
     private val context: Context,
     private val tagManager: AudioTagManager,
     private val lrcLibClient: LrcLibApiClient,
-    private val cachedLyricsDao: CachedLyricsDao
+    private val cachedLyricsDao: CachedLyricsDao,
+    private val geminiClassifier: GeminiMetadataClassifier = GeminiMetadataClassifier()
 ) {
 
     data class AutoLoadResult(
@@ -41,7 +44,8 @@ class LyricsRepository(
 
     suspend fun loadLyricsForTrack(
         track: AudioTrack,
-        allowOnlineAutoFetch: Boolean = true
+        allowOnlineAutoFetch: Boolean = true,
+        geminiApiKey: String? = null
     ): AutoLoadResult = withContext(Dispatchers.IO) {
         val cached = cachedLyricsDao.getByTrackId(track.id)
         val savedOffset = cached?.offsetMs ?: 0L
@@ -69,10 +73,10 @@ class LyricsRepository(
             )
         }
 
-        // 4. 온라인 자동 탐색 (태그 누락 시 파일명 추론값으로 자동 검색)
+        // 4. 온라인 자동 탐색 (정제 제목 + Gemini AI 분류 + 재생길이/제목 엄격 검증 통과 시에만 자동 저장)
         if (allowOnlineAutoFetch) {
-            val candidates = searchOnlineCandidates(track)
-            val best = candidates.firstOrNull()
+            val candidates = searchOnlineCandidates(track, geminiApiKey = geminiApiKey)
+            val best = candidates.firstOrNull { isConfidentAutoMatch(track, it) }
             if (best != null && best.bestLyricsText.isNotBlank()) {
                 val doc = LrcParser.parse(best.bestLyricsText, LyricsSource.ONLINE_LRCLIB, savedOffset)
                 cachedLyricsDao.upsert(
@@ -100,12 +104,43 @@ class LyricsRepository(
     }
 
     /**
-     * 다중 가사 버전 검색 (원본 태그 → 정제 제목("02. " 등 노이즈 제거) → 제목 단독 → 파일명 추론).
+     * 자동 가사 검색 시 잘못된 곡의 가사가 저장되지 않도록 재생 시간(±7초) 및 제목 일치도를 검증합니다.
+     */
+    private fun isConfidentAutoMatch(track: AudioTrack, candidate: LyricsCandidate): Boolean {
+        if (candidate.bestLyricsText.isBlank()) return false
+        if (track.durationMs > 0L && candidate.durationSec > 0.0) {
+            val diffSec = abs((track.durationMs / 1000.0) - candidate.durationSec)
+            if (diffSec > 7.0) return false
+        }
+        val candTitle = normalizeText(candidate.trackName)
+        if (candTitle.isBlank()) return false
+
+        val heuristic = FilenameMetadataParser.parse(track.displayName, track.folderPath)
+        val refTitles = listOf(
+            FilenameMetadataParser.cleanTitleForSearch(track.title),
+            FilenameMetadataParser.cleanTitleForSearch(heuristic.title)
+        ).map { normalizeText(it) }.filter { it.isNotBlank() }
+
+        if (refTitles.isEmpty()) return candidate.matchScore >= 70
+        return refTitles.any { ref ->
+            candTitle == ref || candTitle.contains(ref) || ref.contains(candTitle)
+        }
+    }
+
+    private fun normalizeText(raw: String): String {
+        return raw.lowercase()
+            .replace(Regex("""\(.*?\)|\[.*?]"""), " ")
+            .replace(Regex("""[^a-z0-9가-힣]"""), "")
+    }
+
+    /**
+     * 다중 가사 버전 검색 (원본/정제 제목 → 제목 단독 → 파일명 추론 → Gemini AI 분류 폴백).
      */
     suspend fun searchOnlineCandidates(
         track: AudioTrack,
         customTitle: String? = null,
-        customArtist: String? = null
+        customArtist: String? = null,
+        geminiApiKey: String? = null
     ): List<LyricsCandidate> = withContext(Dispatchers.IO) {
         val heuristic = FilenameMetadataParser.parse(track.displayName, track.folderPath)
 
@@ -147,6 +182,27 @@ class LyricsRepository(
             }
             if (results.isEmpty() && hTitle.isNotBlank() && hTitle != searchTitle) {
                 results.addAll(lrcLibClient.searchCandidates(query = hTitle, targetDurationMs = track.durationMs))
+            }
+        }
+
+        // 4단계: 그래도 못 찾으면 Gemini AI로 파일명/폴더명 분류 후 LRCLIB 재검색
+        if (results.isEmpty() && customTitle.isNullOrBlank() && !geminiApiKey.isNullOrBlank()) {
+            val aiClassified = geminiClassifier.classify(track, geminiApiKey)
+            if (aiClassified != null && aiClassified.title.isNotBlank()) {
+                if (aiClassified.artist.isNotBlank()) {
+                    lrcLibClient.getExactMatch(
+                        aiClassified.title,
+                        aiClassified.artist,
+                        aiClassified.album,
+                        track.durationMs
+                    )?.let { results.add(it) }
+                }
+                val aiQuery = listOf(aiClassified.artist, aiClassified.title)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" ")
+                if (aiQuery.isNotBlank()) {
+                    results.addAll(lrcLibClient.searchCandidates(query = aiQuery, targetDurationMs = track.durationMs))
+                }
             }
         }
 

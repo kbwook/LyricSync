@@ -334,11 +334,11 @@ private fun LyricSyncRoot(
             updateStatusText = state.updateStatusText,
             isDownloadingUpdate = state.isDownloadingUpdate,
             updateDownloadProgress = state.updateDownloadProgress,
-            isWhisperModelReady = state.isWhisperModelReady,
-            whisperModelSizeMb = state.whisperModelSizeMb,
-            isDownloadingWhisperModel = state.isDownloadingWhisperModel,
-            whisperDownloadProgress = state.whisperDownloadProgress,
-            whisperStatusText = state.whisperStatusText,
+            geminiApiKeyMasked = state.geminiApiKeyMasked,
+            isUsingCustomGeminiKey = state.isUsingCustomGeminiKey,
+            hasDefaultGeminiKey = state.hasDefaultGeminiKey,
+            isTestingGeminiKey = state.isTestingGeminiKey,
+            geminiTestStatus = state.geminiTestStatus,
             onSelectTheme = vm::setAppThemeMode,
             onSelectDisplayMode = vm::setPlayerDisplayMode,
             onRequestAllFilesAccess = { launchAllFilesAccessSettings() },
@@ -350,8 +350,9 @@ private fun LyricSyncRoot(
             onToggleAutoExcludeRecordings = vm::setAutoExcludeRecordings,
             onCheckForUpdate = { vm.checkForAppUpdate(silent = false) },
             onDownloadAndInstallUpdate = vm::downloadAndInstallUpdate,
-            onDownloadWhisperModel = vm::downloadWhisperModel,
-            onDeleteWhisperModel = vm::deleteWhisperModel,
+            onSaveGeminiApiKey = vm::saveCustomGeminiApiKey,
+            onResetGeminiApiKeyToDefault = vm::resetGeminiApiKeyToDefault,
+            onTestGeminiApiKey = vm::testGeminiApiKey,
             onOpenUrl = { url ->
                 runCatching {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
@@ -367,12 +368,7 @@ private fun LyricSyncRoot(
             track = autoTagTarget,
             candidates = state.metadataCandidates,
             isSearching = state.isSearchingMetadata,
-            isWhisperModelReady = state.isWhisperModelReady,
-            isDownloadingWhisperModel = state.isDownloadingWhisperModel,
-            extractedLyricsPreview = state.extractedAudioLyricsPreview,
             onSearch = { q -> vm.openAutoTagSuggestions(autoTagTarget, q) },
-            onIdentifyFromAudio = vm::identifyAutoTagTrackFromAudio,
-            onDownloadWhisperModel = vm::downloadWhisperModel,
             onApply = { cand, fetchLyrics -> vm.applyMetadataCandidate(autoTagTarget, cand, fetchLyrics) },
             onDismiss = vm::dismissAutoTagDialog
         )

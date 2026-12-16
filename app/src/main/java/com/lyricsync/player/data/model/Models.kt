@@ -98,6 +98,7 @@ data class LyricsCandidate(
 }
 
 enum class MetadataSource {
+    GEMINI_AI,
     LYRICS_REVERSE_LOOKUP,
     FILENAME_HEURISTIC,
     ITUNES_SEARCH,

@@ -28,7 +28,8 @@ class OnlineMetadataRepository(
         .readTimeout(12, TimeUnit.SECONDS)
         .build(),
     private val gson: Gson = Gson(),
-    private val lrcLibClient: LrcLibApiClient = LrcLibApiClient()
+    private val lrcLibClient: LrcLibApiClient = LrcLibApiClient(),
+    private val geminiClassifier: GeminiMetadataClassifier = GeminiMetadataClassifier()
 ) {
 
     companion object {
@@ -58,16 +59,43 @@ class OnlineMetadataRepository(
     }
 
     /**
-     * 가사 역추적 + 온라인 DB 조회 + LRCLIB 교차 검증 + 파일명 추론 결과를 신뢰도 순으로 반환합니다.
+     * Gemini AI 파일명/폴더 분류 + 가사 역추적 + 온라인 DB 조회 + LRCLIB 교차 검증 결과를 신뢰도 순으로 반환합니다.
      */
     suspend fun suggestMetadata(
         track: AudioTrack,
         customQuery: String? = null,
-        existingLyricsText: String? = null
+        existingLyricsText: String? = null,
+        geminiApiKey: String? = null
     ): List<MetadataCandidate> = withContext(Dispatchers.IO) {
         val results = mutableListOf<MetadataCandidate>()
 
-        // 0단계: 기존 임베디드/.lrc 가사가 있으면 가사 구절로 실제 곡을 먼저 역추적 (Lyrics-First)
+        // 0단계: Gemini AI로 파일명/폴더명/원본 태그에서 제목·가수·그룹·앨범 정확 분류
+        val geminiCandidate = if (customQuery.isNullOrBlank() && !geminiApiKey.isNullOrBlank()) {
+            geminiClassifier.classify(track, geminiApiKey)
+        } else {
+            null
+        }
+        if (geminiCandidate != null) {
+            val geminiQuery = listOf(geminiCandidate.artist, geminiCandidate.title)
+                .filter { it.isNotBlank() }
+                .joinToString(" ")
+            val itunesForGemini = if (geminiQuery.isNotBlank()) {
+                searchItunes(geminiQuery, track.durationMs)
+            } else emptyList()
+            val topItunes = itunesForGemini.firstOrNull()
+            results.add(
+                geminiCandidate.copy(
+                    album = geminiCandidate.album.ifBlank { topItunes?.album.orEmpty() },
+                    year = geminiCandidate.year.ifBlank { topItunes?.year.orEmpty() },
+                    genre = geminiCandidate.genre.ifBlank { topItunes?.genre.orEmpty() },
+                    artworkUrl = topItunes?.artworkUrl,
+                    durationMs = topItunes?.durationMs ?: 0L
+                )
+            )
+            results.addAll(itunesForGemini)
+        }
+
+        // 1단계: 기존 임베디드/.lrc 가사가 있으면 가사 구절로 실제 곡 역추적 (Lyrics-First)
         if (customQuery.isNullOrBlank() && !existingLyricsText.isNullOrBlank()) {
             val lyricPhrase = extractRepresentativeLyricQuery(existingLyricsText)
             if (!lyricPhrase.isNullOrBlank()) {
@@ -208,95 +236,36 @@ class OnlineMetadataRepository(
     }
 
     /**
-     * 온디바이스 Whisper AI가 음원 파형에서 직접 추출한 가사 조각을 이용해
-     * LRCLIB + iTunes에서 실제 곡(제목·가수·앨범·자켓·전체 싱크 가사)을 식별합니다.
-     */
-    suspend fun identifyByExtractedLyrics(
-        track: AudioTrack,
-        extractedText: String
-    ): List<MetadataCandidate> = withContext(Dispatchers.IO) {
-        val cleaned = extractedText
-            .replace(Regex("""\[[^\]]*]|\([^\)]*\)"""), " ")
-            .replace(Regex("""\s{2,}"""), " ")
-            .trim()
-        if (cleaned.length < 6) return@withContext emptyList()
-
-        // 긴 전사 결과는 앞/중간 핵심 6~10단어 구절로 분할해 LRCLIB 검색 적중률 극대화
-        val words = cleaned.split(' ').filter { it.isNotBlank() }
-        val queries = buildList {
-            add(cleaned.take(65))
-            if (words.size >= 8) {
-                add(words.take(6).joinToString(" "))
-                add(words.drop(words.size / 3).take(6).joinToString(" "))
-            }
-        }.distinct()
-
-        val found = mutableListOf<MetadataCandidate>()
-        for (q in queries) {
-            val lrcHits = lrcLibClient.searchCandidates(query = q, targetDurationMs = track.durationMs).take(3)
-            for (hit in lrcHits) {
-                if (hit.trackName.isBlank() || hit.artistName.isBlank()) continue
-                val itunes = searchItunes("${hit.artistName} ${hit.trackName}", track.durationMs).firstOrNull()
-                val durationBonus = if (track.durationMs > 0L && hit.durationSec > 0.0 &&
-                    abs((track.durationMs / 1000.0) - hit.durationSec) <= 5.0
-                ) 10 else 0
-                found.add(
-                    MetadataCandidate(
-                        title = itunes?.title ?: hit.trackName,
-                        artist = itunes?.artist ?: hit.artistName,
-                        album = itunes?.album?.ifBlank { hit.albumName } ?: hit.albumName,
-                        albumArtist = itunes?.albumArtist?.ifBlank { hit.artistName } ?: hit.artistName,
-                        year = itunes?.year.orEmpty(),
-                        genre = itunes?.genre.orEmpty(),
-                        trackNumber = itunes?.trackNumber.orEmpty(),
-                        durationMs = if (hit.durationSec > 0) (hit.durationSec * 1000.0).toLong() else (itunes?.durationMs ?: 0L),
-                        artworkUrl = itunes?.artworkUrl,
-                        source = MetadataSource.LYRICS_REVERSE_LOOKUP,
-                        confidence = (82 + durationBonus).coerceAtMost(99),
-                        lyricsVerified = true,
-                        verifiedLyricsText = hit.bestLyricsText
-                    )
-                )
-            }
-            if (found.isNotEmpty()) break
-        }
-
-        // LRCLIB 매칭이 없더라도 iTunes 가사/제목 검색으로 2차 시도
-        if (found.isEmpty()) {
-            found.addAll(searchItunes(queries.first(), track.durationMs).take(3))
-        }
-
-        found
-            .distinctBy { "${it.title.lowercase()}|${it.artist.lowercase()}" }
-            .sortedByDescending { it.confidence }
-    }
-
-    /**
      * 재생 중 / 일괄 자동 태그 보완을 위해 오매칭 위험이 낮은 최상위 검증 온라인 후보만 선별합니다.
      * 단순 파일명 추론(FILENAME_HEURISTIC) 결과는 절대 반환하지 않습니다.
      */
     suspend fun findBestAutomaticMatch(
         track: AudioTrack,
-        existingLyricsText: String? = null
+        existingLyricsText: String? = null,
+        geminiApiKey: String? = null
     ): MetadataCandidate? {
-        val candidates = suggestMetadata(track, existingLyricsText = existingLyricsText)
+        val candidates = suggestMetadata(
+            track = track,
+            existingLyricsText = existingLyricsText,
+            geminiApiKey = geminiApiKey
+        )
         val online = candidates.filter { it.source != MetadataSource.FILENAME_HEURISTIC }
         if (online.isEmpty()) return null
 
         // 가사 역추적 또는 LRCLIB 가사·길이 교차 검증 통과 후보는 최우선 신뢰
         online.firstOrNull { it.lyricsVerified && it.confidence >= 78 }?.let { return it }
 
+        val geminiRef = online.firstOrNull { it.source == MetadataSource.GEMINI_AI }
         val heuristic = FilenameMetadataParser.parse(track.displayName, track.folderPath)
         val refTitle = normalizeForMatch(
-            track.title.takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) }
+            geminiRef?.title?.takeIf { it.isNotBlank() }
+                ?: FilenameMetadataParser.cleanTitleForSearch(track.title).takeIf { it.isNotBlank() }
                 ?: heuristic.title
         )
         val refArtist = normalizeForMatch(
-            track.artist.takeIf {
-                it.isNotBlank() &&
-                    !it.equals("<unknown>", ignoreCase = true) &&
-                    it != "알 수 없는 아티스트"
-            } ?: heuristic.artist
+            geminiRef?.artist?.takeIf { it.isNotBlank() }
+                ?: FilenameMetadataParser.cleanArtistForSearch(track.artist).takeIf { it.isNotBlank() }
+                ?: heuristic.artist
         )
 
         return online.firstOrNull { cand ->
@@ -316,6 +285,7 @@ class OnlineMetadataRepository(
                 abs(track.durationMs - cand.durationMs) <= 6_000L
 
             when {
+                cand.source == MetadataSource.GEMINI_AI && cand.confidence >= 85 -> true
                 titleMatches && artistMatches -> cand.confidence >= 72
                 titleMatches && durationClose -> cand.confidence >= 82
                 else -> cand.confidence >= 92 && (titleMatches || artistMatches)

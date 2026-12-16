@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoFixHigh
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -24,7 +23,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -51,12 +49,7 @@ fun AutoTagDialog(
     track: AudioTrack,
     candidates: List<MetadataCandidate>,
     isSearching: Boolean,
-    isWhisperModelReady: Boolean,
-    isDownloadingWhisperModel: Boolean,
-    extractedLyricsPreview: String?,
     onSearch: (String) -> Unit,
-    onIdentifyFromAudio: () -> Unit,
-    onDownloadWhisperModel: () -> Unit,
     onApply: (MetadataCandidate, Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -137,39 +130,7 @@ fun AutoTagDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Spacer(Modifier.height(6.dp))
-
-                // 온디바이스 Whisper AI: 음원 파형에서 가사 직접 추출 → 곡 식별
-                OutlinedButton(
-                    onClick = {
-                        if (isWhisperModelReady) onIdentifyFromAudio() else onDownloadWhisperModel()
-                    },
-                    enabled = !isSearching && !isDownloadingWhisperModel,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.GraphicEq, contentDescription = null)
-                    Spacer(Modifier.padding(4.dp))
-                    Text(
-                        when {
-                            isDownloadingWhisperModel -> "온디바이스 AI 모델 다운로드 중..."
-                            isWhisperModelReady -> "음원에서 AI 가사 추출로 곡 찾기"
-                            else -> "온디바이스 AI 모델 설치 (음원 가사 추출용 · 103MB)"
-                        }
-                    )
-                }
-
-                if (!extractedLyricsPreview.isNullOrBlank()) {
-                    Text(
-                        text = extractedLyricsPreview,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
-                }
-
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
 
                 if (isSearching) {
                     Row(
@@ -181,7 +142,7 @@ fun AutoTagDialog(
                     ) {
                         CircularProgressIndicator(strokeWidth = 2.dp)
                         Spacer(Modifier.padding(6.dp))
-                        Text("가사 역추적 및 온라인 DB 교차 검증 중...", style = MaterialTheme.typography.bodySmall)
+                        Text("Gemini AI 분류 및 온라인 DB 교차 검증 중...", style = MaterialTheme.typography.bodySmall)
                     }
                 } else if (candidates.isNotEmpty()) {
                     Text(
@@ -198,6 +159,7 @@ fun AutoTagDialog(
                     ) {
                         items(candidates) { cand ->
                             val sourceLabel = when (cand.source) {
+                                MetadataSource.GEMINI_AI -> if (cand.lyricsVerified) "가사검증·Gemini" else "Gemini AI"
                                 MetadataSource.LYRICS_REVERSE_LOOKUP -> "가사 역추적"
                                 MetadataSource.FILENAME_HEURISTIC -> "파일명 참고"
                                 MetadataSource.ITUNES_SEARCH -> if (cand.lyricsVerified) "가사검증·iTunes" else "iTunes"

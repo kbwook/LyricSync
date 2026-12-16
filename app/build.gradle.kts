@@ -17,6 +17,13 @@ val vPatch = versionProps.getProperty("VERSION_PATCH", "0").toInt()
 val vCode = versionProps.getProperty("VERSION_CODE", "10000").toInt()
 val vName = "$vMajor.$vMinor.$vPatch"
 
+// 기본 Gemini API 키는 Git 외부 로컬 파일(../api_key.txt) 또는 CI 환경변수(GEMINI_API_KEY)에서 빌드 시 주입
+val defaultGeminiApiKey: String = (
+    System.getenv("GEMINI_API_KEY")?.trim()?.takeIf { it.isNotBlank() }
+        ?: rootProject.file("../api_key.txt").takeIf { it.exists() }?.readText()?.trim()
+        ?: ""
+).replace("\\", "\\\\").replace("\"", "\\\"")
+
 android {
     namespace = "com.lyricsync.player"
     compileSdk = 35
@@ -28,9 +35,7 @@ android {
         versionCode = vCode
         versionName = vName
 
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
-        }
+        buildConfigField("String", "DEFAULT_GEMINI_API_KEY", "\"$defaultGeminiApiKey\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -121,9 +126,6 @@ dependencies {
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
-
-    // 온디바이스 Whisper AI 가사 인식 엔진 (sherpa-onnx)
-    implementation(files("libs/sherpa-onnx-2.0.4.aar"))
 
     implementation(libs.okhttp)
     implementation(libs.gson)
