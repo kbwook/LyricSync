@@ -28,6 +28,10 @@ android {
         versionCode = vCode
         versionName = vName
 
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -117,6 +121,9 @@ dependencies {
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
+
+    // 온디바이스 Whisper AI 가사 인식 엔진 (sherpa-onnx)
+    implementation(files("libs/sherpa-onnx-2.0.4.aar"))
 
     implementation(libs.okhttp)
     implementation(libs.gson)

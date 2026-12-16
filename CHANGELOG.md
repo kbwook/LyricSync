@@ -5,6 +5,19 @@ All notable changes to **LyricSync** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.0] - 2026-12-16
+
+### Added
+- **온디바이스 Whisper AI 음원 가사 추출 → 곡 식별 → 태그·가사 자동 업데이트**:
+  - `MediaExtractor` + `MediaCodec`으로 음원의 보컬 구간(약 25초)을 16kHz Mono PCM으로 디코딩하고, `sherpa-onnx` Whisper Tiny(다국어 int8) 온디바이스 AI 모델로 가사 일부를 직접 추출
+  - 태그로 가사를 찾지 못하거나 태그가 없는 경우 추출된 가사로 LRCLIB·iTunes에서 실제 곡(제목·가수·앨범·자켓·전체 싱크 가사)을 식별해 자동 업데이트
+  - `환경 설정` 및 `AutoTagDialog`에서 AI 모델(~103MB) 1회 다운로드/삭제 및 수동 **`음원에서 AI 가사 추출로 곡 찾기`** 버튼 지원
+
+### Fixed
+- **제목 태그 노이즈(`"02. Hotel California"` 등)로 인한 가사 검색 실패 수정**:
+  - 트랙 번호(`02. `, `01 - `, `[01]`), 괄호 노이즈(`(Remastered)`, `[320kbps]`, `(Official Audio)`), 확장자를 자동 제거한 다단계 정제 검색 적용
+  - 정제 검색으로 가사 매칭 성공 시 노이즈가 있던 제목/누락 태그도 정식 곡 정보로 자동 보정
+
 ## [1.10.0] - 2026-12-16
 
 ### Added

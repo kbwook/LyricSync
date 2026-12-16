@@ -104,16 +104,16 @@ class OnlineMetadataRepository(
         val heuristic = FilenameMetadataParser.parse(track.displayName, track.folderPath)
         results.add(heuristic)
 
-        // 2단계: 검색어 구성 (사용자 입력 우선 → 기존 유효 태그 → 추론된 가수+제목 → 파일명)
-        val hasValidTagArtist = track.artist.isNotBlank() &&
-            !track.artist.equals("<unknown>", ignoreCase = true) &&
-            !track.artist.equals("unknown", ignoreCase = true) &&
-            track.artist != "알 수 없는 아티스트"
-        val hasValidTagTitle = track.title.isNotBlank() &&
-            !track.title.equals("<unknown>", ignoreCase = true)
+        // 2단계: 검색어 구성 (사용자 입력 우선 → 정제된 기존 유효 태그 → 추론된 가수+제목 → 파일명)
+        val cleanTagArtist = FilenameMetadataParser.cleanArtistForSearch(track.artist)
+        val cleanTagTitle = FilenameMetadataParser.cleanTitleForSearch(track.title)
+        val hasValidTagArtist = cleanTagArtist.isNotBlank()
+        val hasValidTagTitle = cleanTagTitle.isNotBlank() && !track.title.equals("<unknown>", ignoreCase = true)
 
         val tagQuery = if (hasValidTagTitle && hasValidTagArtist) {
-            "${track.artist.trim()} ${track.title.trim()}"
+            "$cleanTagArtist $cleanTagTitle"
+        } else if (hasValidTagTitle) {
+            cleanTagTitle
         } else {
             ""
         }
@@ -205,6 +205,70 @@ class OnlineMetadataRepository(
                 .thenByDescending { it.source != MetadataSource.FILENAME_HEURISTIC }
                 .thenByDescending { it.confidence }
         )
+    }
+
+    /**
+     * 온디바이스 Whisper AI가 음원 파형에서 직접 추출한 가사 조각을 이용해
+     * LRCLIB + iTunes에서 실제 곡(제목·가수·앨범·자켓·전체 싱크 가사)을 식별합니다.
+     */
+    suspend fun identifyByExtractedLyrics(
+        track: AudioTrack,
+        extractedText: String
+    ): List<MetadataCandidate> = withContext(Dispatchers.IO) {
+        val cleaned = extractedText
+            .replace(Regex("""\[[^\]]*]|\([^\)]*\)"""), " ")
+            .replace(Regex("""\s{2,}"""), " ")
+            .trim()
+        if (cleaned.length < 6) return@withContext emptyList()
+
+        // 긴 전사 결과는 앞/중간 핵심 6~10단어 구절로 분할해 LRCLIB 검색 적중률 극대화
+        val words = cleaned.split(' ').filter { it.isNotBlank() }
+        val queries = buildList {
+            add(cleaned.take(65))
+            if (words.size >= 8) {
+                add(words.take(6).joinToString(" "))
+                add(words.drop(words.size / 3).take(6).joinToString(" "))
+            }
+        }.distinct()
+
+        val found = mutableListOf<MetadataCandidate>()
+        for (q in queries) {
+            val lrcHits = lrcLibClient.searchCandidates(query = q, targetDurationMs = track.durationMs).take(3)
+            for (hit in lrcHits) {
+                if (hit.trackName.isBlank() || hit.artistName.isBlank()) continue
+                val itunes = searchItunes("${hit.artistName} ${hit.trackName}", track.durationMs).firstOrNull()
+                val durationBonus = if (track.durationMs > 0L && hit.durationSec > 0.0 &&
+                    abs((track.durationMs / 1000.0) - hit.durationSec) <= 5.0
+                ) 10 else 0
+                found.add(
+                    MetadataCandidate(
+                        title = itunes?.title ?: hit.trackName,
+                        artist = itunes?.artist ?: hit.artistName,
+                        album = itunes?.album?.ifBlank { hit.albumName } ?: hit.albumName,
+                        albumArtist = itunes?.albumArtist?.ifBlank { hit.artistName } ?: hit.artistName,
+                        year = itunes?.year.orEmpty(),
+                        genre = itunes?.genre.orEmpty(),
+                        trackNumber = itunes?.trackNumber.orEmpty(),
+                        durationMs = if (hit.durationSec > 0) (hit.durationSec * 1000.0).toLong() else (itunes?.durationMs ?: 0L),
+                        artworkUrl = itunes?.artworkUrl,
+                        source = MetadataSource.LYRICS_REVERSE_LOOKUP,
+                        confidence = (82 + durationBonus).coerceAtMost(99),
+                        lyricsVerified = true,
+                        verifiedLyricsText = hit.bestLyricsText
+                    )
+                )
+            }
+            if (found.isNotEmpty()) break
+        }
+
+        // LRCLIB 매칭이 없더라도 iTunes 가사/제목 검색으로 2차 시도
+        if (found.isEmpty()) {
+            found.addAll(searchItunes(queries.first(), track.durationMs).take(3))
+        }
+
+        found
+            .distinctBy { "${it.title.lowercase()}|${it.artist.lowercase()}" }
+            .sortedByDescending { it.confidence }
     }
 
     /**

@@ -1,6 +1,7 @@
 package com.lyricsync.player
 
 import android.app.Application
+import com.lyricsync.player.audio.OnDeviceWhisperRecognizer
 import com.lyricsync.player.audio.SfxProfileManager
 import com.lyricsync.player.audio.ShakeDetector
 import com.lyricsync.player.data.LibraryPreferences
@@ -42,4 +43,5 @@ class AppContainer(app: Application) {
         sfxProfileDao = database.sfxProfileDao()
     )
     val shakeDetector: ShakeDetector = ShakeDetector(app)
+    val whisperRecognizer: OnDeviceWhisperRecognizer = OnDeviceWhisperRecognizer(app)
 }

@@ -50,4 +50,13 @@ class FilenameMetadataParserTest {
         assertEquals("Hype Boy", result.title)
         assertEquals("2", result.trackNumber)
     }
+
+    @Test
+    fun cleansTrackNumberAndJunkFromNoisyTitleTag() {
+        assertEquals("Hotel California", FilenameMetadataParser.cleanTitleForSearch("02. Hotel California"))
+        assertEquals("Hotel California", FilenameMetadataParser.cleanTitleForSearch("02. Hotel California (2013 Remaster).mp3"))
+        assertEquals("밤편지", FilenameMetadataParser.cleanTitleForSearch("[01] 밤편지 (Official Audio) [320kbps]"))
+        assertEquals(true, FilenameMetadataParser.hasTitleNoise("02. Hotel California"))
+        assertEquals(false, FilenameMetadataParser.hasTitleNoise("Hotel California"))
+    }
 }

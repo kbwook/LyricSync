@@ -81,6 +81,11 @@ fun AppSettingsDialog(
     updateStatusText: String?,
     isDownloadingUpdate: Boolean,
     updateDownloadProgress: Int,
+    isWhisperModelReady: Boolean,
+    whisperModelSizeMb: Int,
+    isDownloadingWhisperModel: Boolean,
+    whisperDownloadProgress: Int,
+    whisperStatusText: String?,
     onSelectTheme: (AppThemeMode) -> Unit,
     onSelectDisplayMode: (PlayerDisplayMode) -> Unit,
     onRequestAllFilesAccess: () -> Unit,
@@ -92,9 +97,12 @@ fun AppSettingsDialog(
     onToggleAutoExcludeRecordings: (Boolean) -> Unit,
     onCheckForUpdate: () -> Unit,
     onDownloadAndInstallUpdate: () -> Unit,
+    onDownloadWhisperModel: () -> Unit,
+    onDeleteWhisperModel: () -> Unit,
     onOpenUrl: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    var showDeleteWhisperConfirm by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("환경 설정") },
@@ -321,7 +329,75 @@ fun AppSettingsDialog(
 
                 HorizontalDivider()
 
-                // 9. 앱 정보 (버전 · 제작자) 및 GitHub 업데이트 확인
+                // 9. 온디바이스 AI 가사 인식 모델 (Whisper Tiny int8)
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("온디바이스 AI 가사 인식 (Whisper)", fontWeight = FontWeight.Bold)
+                            Text(
+                                text = if (isWhisperModelReady) "설치됨 (${whisperModelSizeMb}MB)" else "미설치",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (isWhisperModelReady) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Text(
+                            text = "태그가 없거나 가사를 찾지 못할 때 음원에서 직접 가사 일부를 추출해 곡을 식별하고 태그·가사를 자동 보완합니다 (무료 · 온디바이스).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (!whisperStatusText.isNullOrBlank()) {
+                            Text(
+                                text = whisperStatusText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        if (isDownloadingWhisperModel) {
+                            LinearProgressIndicator(
+                                progress = { (whisperDownloadProgress / 100f).coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (!isWhisperModelReady) {
+                                Button(
+                                    onClick = onDownloadWhisperModel,
+                                    enabled = !isDownloadingWhisperModel,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(if (isDownloadingWhisperModel) "다운로드 중... $whisperDownloadProgress%" else "AI 모델 다운로드 (~103MB)")
+                                }
+                            } else {
+                                OutlinedButton(
+                                    onClick = { showDeleteWhisperConfirm = true },
+                                    enabled = !isDownloadingWhisperModel,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("AI 모델 삭제")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider()
+
+                // 10. 앱 정보 (버전 · 제작자) 및 GitHub 업데이트 확인
                 Card(
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
@@ -435,6 +511,27 @@ fun AppSettingsDialog(
             TextButton(onClick = onDismiss) { Text("닫기") }
         }
     )
+
+    if (showDeleteWhisperConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteWhisperConfirm = false },
+            title = { Text("온디바이스 AI 모델 삭제") },
+            text = { Text("다운로드된 Whisper AI 모델(${whisperModelSizeMb}MB)을 기기에서 삭제할까요?\n필요할 때 언제든 다시 다운로드할 수 있습니다.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteWhisperConfirm = false
+                        onDeleteWhisperModel()
+                    }
+                ) {
+                    Text("삭제", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteWhisperConfirm = false }) { Text("취소") }
+            }
+        )
+    }
 }
 
 /**

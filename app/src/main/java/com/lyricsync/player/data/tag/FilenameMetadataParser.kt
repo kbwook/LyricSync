@@ -10,12 +10,59 @@ import com.lyricsync.player.data.model.MetadataSource
 object FilenameMetadataParser {
 
     private val JUNK_BRACKETS = Regex(
-        """[\[\(\{【][^\]\)\}】]*(?:320k|256k|192k|128k|flac|wav|mp3|m4a|24bit|16bit|96khz|48khz|44\.1khz|official\s*(?:mv|m/v|video|audio|lyric)|lyrics?|hq|hd|hi-res|remaster(?:ed)?|www\.|멜론|지니|벅스|음원)[^\]\)\}】]*[\]\)\}】]""",
+        """[\[\(\{【][^\]\)\}】]*(?:320k|256k|192k|128k|flac|wav|mp3|m4a|24bit|16bit|96khz|48khz|44\.1khz|official\s*(?:mv|m/v|video|audio|lyric)|lyrics?|hq|hd|hi-res|remaster(?:ed)?|live|ver\.?|version|edit|mix|feat\.?|ft\.?|www\.|멜론|지니|벅스|음원)[^\]\)\}】]*[\]\)\}】]""",
         RegexOption.IGNORE_CASE
     )
 
-    private val LEADING_TRACK_NUM = Regex("""^(?:(\d{1,2})[-.])?(\d{1,3})\s*(?:[.\-_)\]]\s*|\s+(?=\S))""")
+    private val LEADING_TRACK_NUM = Regex("""^(?:\[\d{1,3}\]\s*|(?:(\d{1,2})[-.])?(\d{1,3})\s*(?:[.\-_)\]]\s*|\s+(?=\S)))""")
+    private val TRAILING_AUDIO_EXT = Regex("""\.(?:mp3|flac|m4a|mp4|ogg|wav|wma|aac|opus)$""", RegexOption.IGNORE_CASE)
+    private val FEAT_SUFFIX = Regex("""\s+(?:feat\.?|ft\.?)\s+.+$""", RegexOption.IGNORE_CASE)
     private val BRACKET_ARTIST_PREFIX = Regex("""^[\[\【]([^\]\】]{1,60})[\]\】]\s*(.+)$""")
+
+    /**
+     * 태그 제목이나 파일명에 섞인 트랙 번호("02. "), 음질/리마스터 괄호, 확장자 등을 제거해
+     * 가사/곡 검색용 순수 제목을 반환합니다.
+     * 예: "02. Hotel California (2013 Remaster)" -> "Hotel California"
+     */
+    fun cleanTitleForSearch(raw: String): String {
+        var working = raw.trim()
+            .replace(TRAILING_AUDIO_EXT, "")
+            .let { cleanJunk(it) }
+        val trackMatch = LEADING_TRACK_NUM.find(working)
+        if (trackMatch != null) {
+            val rest = working.removeRange(trackMatch.range).trim()
+            if (rest.isNotBlank()) {
+                working = rest
+            }
+        }
+        working = working.replace(FEAT_SUFFIX, "").trim()
+        return working
+    }
+
+    /**
+     * 제목 태그에 "02. " 같은 트랙 번호나 괄호 노이즈가 포함되어 있는지 판별합니다.
+     */
+    fun hasTitleNoise(title: String): Boolean {
+        val trimmed = title.trim()
+        if (trimmed.isBlank()) return false
+        return cleanTitleForSearch(trimmed) != trimmed
+    }
+
+    /**
+     * 가수/아티스트 태그에서 <unknown>, feat. 등 검색을 방해하는 요소를 정제합니다.
+     */
+    fun cleanArtistForSearch(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isBlank() ||
+            trimmed.equals("<unknown>", ignoreCase = true) ||
+            trimmed.equals("unknown", ignoreCase = true) ||
+            trimmed.equals("various artists", ignoreCase = true) ||
+            trimmed == "알 수 없는 아티스트"
+        ) {
+            return ""
+        }
+        return cleanJunk(trimmed).replace(FEAT_SUFFIX, "").trim()
+    }
     private val GENERIC_FOLDERS = setOf(
         "music", "download", "downloads", "audio", "songs", "mp3", "flac",
         "0", "emulated", "storage", "internal", "sdcard", "음악", "다운로드", "노래"

@@ -35,7 +35,8 @@ class LyricsRepository(
     data class AutoLoadResult(
         val document: LyricsDocument,
         val candidates: List<LyricsCandidate> = emptyList(),
-        val wasAutoFetchedOnline: Boolean = false
+        val wasAutoFetchedOnline: Boolean = false,
+        val matchedCandidate: LyricsCandidate? = null
     )
 
     suspend fun loadLyricsForTrack(
@@ -85,7 +86,8 @@ class LyricsRepository(
                 return@withContext AutoLoadResult(
                     document = doc,
                     candidates = candidates,
-                    wasAutoFetchedOnline = true
+                    wasAutoFetchedOnline = true,
+                    matchedCandidate = best
                 )
             }
             return@withContext AutoLoadResult(
@@ -98,33 +100,54 @@ class LyricsRepository(
     }
 
     /**
-     * 다중 가사 버전 검색 (DDMusic 버전 선택 리스트용).
+     * 다중 가사 버전 검색 (원본 태그 → 정제 제목("02. " 등 노이즈 제거) → 제목 단독 → 파일명 추론).
      */
     suspend fun searchOnlineCandidates(
         track: AudioTrack,
         customTitle: String? = null,
         customArtist: String? = null
     ): List<LyricsCandidate> = withContext(Dispatchers.IO) {
-        val heuristic = if (track.hasMissingBasicTags) {
-            FilenameMetadataParser.parse(track.displayName, track.folderPath)
-        } else null
+        val heuristic = FilenameMetadataParser.parse(track.displayName, track.folderPath)
 
-        val title = customTitle?.trim()?.takeIf { it.isNotBlank() }
-            ?: if (track.isTitleLikeFilename && heuristic != null) heuristic.title else track.title
-        val artist = customArtist?.trim()?.takeIf { it.isNotBlank() }
-            ?: if (track.isArtistMissing && heuristic != null) heuristic.artist else track.artist
-        val album = if (track.isAlbumMissing) heuristic?.album.orEmpty() else track.album
+        val rawTitle = customTitle?.trim()?.takeIf { it.isNotBlank() }
+            ?: if (track.isTitleLikeFilename) heuristic.title else track.title
+        val rawArtist = customArtist?.trim()?.takeIf { it.isNotBlank() }
+            ?: if (track.isArtistMissing) heuristic.artist else track.artist
+
+        val cleanTitle = FilenameMetadataParser.cleanTitleForSearch(rawTitle)
+        val cleanArtist = FilenameMetadataParser.cleanArtistForSearch(rawArtist)
+        val album = if (track.isAlbumMissing) heuristic.album else track.album
 
         val results = mutableListOf<LyricsCandidate>()
-        if (title.isNotBlank() && artist.isNotBlank()) {
-            lrcLibClient.getExactMatch(title, artist, album, track.durationMs)?.let { results.add(it) }
+
+        // 1단계: 정제된 제목 + 아티스트 정확 매칭 및 통합 검색
+        val searchTitle = cleanTitle.ifBlank { rawTitle }
+        val searchArtist = cleanArtist.ifBlank { rawArtist }
+
+        if (searchTitle.isNotBlank() && searchArtist.isNotBlank()) {
+            lrcLibClient.getExactMatch(searchTitle, searchArtist, album, track.durationMs)?.let { results.add(it) }
         }
-        val query = listOf(artist, title).filter { it.isNotBlank() }.joinToString(" ")
-        if (query.isNotBlank()) {
-            results.addAll(lrcLibClient.searchCandidates(query = query, targetDurationMs = track.durationMs))
+        val primaryQuery = listOf(searchArtist, searchTitle).filter { it.isNotBlank() }.joinToString(" ")
+        if (primaryQuery.isNotBlank()) {
+            results.addAll(lrcLibClient.searchCandidates(query = primaryQuery, targetDurationMs = track.durationMs))
         }
-        if (results.isEmpty() && title.isNotBlank()) {
-            results.addAll(lrcLibClient.searchCandidates(query = title, targetDurationMs = track.durationMs))
+
+        // 2단계: 아티스트 태그가 영문/한글 불일치거나 오염된 경우 정제 제목 단독 재검색
+        if (results.isEmpty() && searchTitle.isNotBlank()) {
+            results.addAll(lrcLibClient.searchCandidates(query = searchTitle, targetDurationMs = track.durationMs))
+        }
+
+        // 3단계: ID3 제목 자체가 잘못된 경우 파일명 휴리스틱 정제값으로 폴백 재검색
+        if (results.isEmpty() && customTitle.isNullOrBlank()) {
+            val hTitle = FilenameMetadataParser.cleanTitleForSearch(heuristic.title)
+            val hArtist = FilenameMetadataParser.cleanArtistForSearch(heuristic.artist)
+            val hQuery = listOf(hArtist, hTitle).filter { it.isNotBlank() }.joinToString(" ")
+            if (hQuery.isNotBlank() && hQuery != primaryQuery) {
+                results.addAll(lrcLibClient.searchCandidates(query = hQuery, targetDurationMs = track.durationMs))
+            }
+            if (results.isEmpty() && hTitle.isNotBlank() && hTitle != searchTitle) {
+                results.addAll(lrcLibClient.searchCandidates(query = hTitle, targetDurationMs = track.durationMs))
+            }
         }
 
         results
