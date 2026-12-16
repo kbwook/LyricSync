@@ -19,6 +19,7 @@ class LibraryPreferences(context: Context) {
         private const val KEY_AUTO_SWITCH_PROFILE = "auto_switch_output_profile"
         private const val KEY_AUTO_FETCH_METADATA_ART = "auto_fetch_metadata_art"
         private const val KEY_KEEP_SCREEN_ON = "keep_screen_on_while_playing"
+        private const val KEY_ANDROID_AUTO_LYRICS = "android_auto_lyrics"
     }
 
     fun getExcludedFolders(): Set<String> {
@@ -101,5 +102,14 @@ class LibraryPreferences(context: Context) {
 
     fun setKeepScreenOnWhilePlaying(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_KEEP_SCREEN_ON, enabled).apply()
+    }
+
+    /** Android Auto 차량 화면에 현재 싱크 가사 1줄 표시 여부 (기본값: true) */
+    fun isAndroidAutoLyricsEnabled(): Boolean {
+        return prefs.getBoolean(KEY_ANDROID_AUTO_LYRICS, true)
+    }
+
+    fun setAndroidAutoLyricsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_ANDROID_AUTO_LYRICS, enabled).apply()
     }
 }

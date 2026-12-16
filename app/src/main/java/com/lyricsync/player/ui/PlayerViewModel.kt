@@ -16,6 +16,7 @@ import com.lyricsync.player.LyricSyncApp
 import com.lyricsync.player.audio.DspAudioProcessor
 import com.lyricsync.player.audio.DspEngineHolder
 import com.lyricsync.player.audio.LyricSyncPlaybackService
+import com.lyricsync.player.audio.PlaybackLyricsBridge
 import com.lyricsync.player.data.MediaLibraryRepository
 import com.lyricsync.player.data.db.PlaylistEntity
 import com.lyricsync.player.data.db.PlaylistTrackEntity
@@ -75,6 +76,7 @@ data class LyricSyncUiState(
     val playerDisplayMode: PlayerDisplayMode = PlayerDisplayMode.MIXED,
     val autoFetchMetadataAndArt: Boolean = true,
     val keepScreenOnWhilePlaying: Boolean = true,
+    val androidAutoLyricsEnabled: Boolean = true,
     val hasAllFilesAccess: Boolean = false,
 
     val currentTrack: AudioTrack? = null,
@@ -164,6 +166,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 autoSwitchProfileEnabled = container.libraryPreferences.isAutoSwitchOutputProfile(),
                 autoFetchMetadataAndArt = container.libraryPreferences.isAutoFetchMetadataAndArt(),
                 keepScreenOnWhilePlaying = container.libraryPreferences.isKeepScreenOnWhilePlaying(),
+                androidAutoLyricsEnabled = container.libraryPreferences.isAndroidAutoLyricsEnabled(),
                 hasAllFilesAccess = container.audioTagManager.hasAllFilesAccess()
             )
         }
@@ -222,9 +225,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             val controller = mediaController ?: return
-            val trackId = mediaItem?.mediaId?.toLongOrNull()
+            val trackId = mediaItem?.mediaId?.substringAfterLast('|')?.toLongOrNull()
             val track = _uiState.value.tracks.find { it.id == trackId }
                 ?: _uiState.value.queue.find { it.id == trackId }
+                ?: allRawTracks.find { it.id == trackId }
 
             // "현재곡 재생 후 정지" 모드 또는 슬립 타이머(현재 곡 종료 후 정지) 처리
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
@@ -270,8 +274,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun syncFromController(controller: MediaController) {
-        val currentId = controller.currentMediaItem?.mediaId?.toLongOrNull()
+        val currentId = controller.currentMediaItem?.mediaId?.substringAfterLast('|')?.toLongOrNull()
         val track = _uiState.value.tracks.find { it.id == currentId }
+            ?: allRawTracks.find { it.id == currentId }
         _uiState.update {
             it.copy(
                 currentTrack = track ?: it.currentTrack,
@@ -443,6 +448,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(keepScreenOnWhilePlaying = enabled) }
     }
 
+    fun setAndroidAutoLyricsEnabled(enabled: Boolean) {
+        container.libraryPreferences.setAndroidAutoLyricsEnabled(enabled)
+        _uiState.update { it.copy(androidAutoLyricsEnabled = enabled) }
+    }
+
     /**
      * 곡 재생 시 기본 태그(제목/가수/앨범) 또는 앨범 자켓 이미지가 누락되어 있으면
      * 백그라운드에서 온라인 검색으로 안전하게 보완하고, 권한이 허용된 경우 오디오 태그에 자동 임베딩합니다.
@@ -552,7 +562,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (tracks.isEmpty() || startIndex !in tracks.indices) return
 
         val target = tracks[startIndex]
-        val currentMediaId = controller.currentMediaItem?.mediaId?.toLongOrNull()
+        val currentMediaId = controller.currentMediaItem?.mediaId?.substringAfterLast('|')?.toLongOrNull()
         // 동일 곡을 다시 선택한 경우 처음부터 재시작하지 않고 현재 재생 상태 유지
         if (currentMediaId == target.id && _uiState.value.currentTrack?.id == target.id) {
             return
@@ -646,10 +656,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun cycleRepeatMode() {
         val next = when (_uiState.value.repeatMode) {
-            RepeatMode.OFF -> RepeatMode.ALL
+            RepeatMode.OFF, RepeatMode.STOP_AFTER_CURRENT -> RepeatMode.ALL
             RepeatMode.ALL -> RepeatMode.ONE
-            RepeatMode.ONE -> RepeatMode.STOP_AFTER_CURRENT
-            RepeatMode.STOP_AFTER_CURRENT -> RepeatMode.OFF
+            RepeatMode.ONE -> RepeatMode.OFF
         }
         mediaController?.repeatMode = when (next) {
             RepeatMode.OFF, RepeatMode.STOP_AFTER_CURRENT -> Player.REPEAT_MODE_OFF
@@ -657,6 +666,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             RepeatMode.ONE -> Player.REPEAT_MODE_ONE
         }
         _uiState.update { it.copy(repeatMode = next) }
+        showMessage(
+            when (next) {
+                RepeatMode.ALL -> "전체 반복"
+                RepeatMode.ONE -> "현재 곡 반복"
+                else -> "반복 해제"
+            }
+        )
     }
 
     fun setPlaybackSpeedAndPitch(speed: Float, pitch: Float) {
@@ -694,6 +710,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingLyrics = true) }
             val result = container.lyricsRepository.loadLyricsForTrack(track, allowOnlineAutoFetch = true)
+            PlaybackLyricsBridge.publish(track.id, result.document)
             _uiState.update {
                 it.copy(
                     lyrics = result.document,
@@ -729,6 +746,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val raw = candidate.bestLyricsText
         if (raw.isBlank()) return
         val parsed = LrcParser.parse(raw, LyricsSource.ONLINE_LRCLIB, 0L)
+        PlaybackLyricsBridge.publish(track.id, parsed)
         _uiState.update { it.copy(lyrics = parsed) }
         embedLyricsToAudioTag(track, raw, 0L, silentPermissionPrompt = true)
     }
@@ -736,6 +754,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun saveEditedLyrics(rawLyrics: String) {
         val track = _uiState.value.currentTrack ?: return
         val parsed = LrcParser.parse(rawLyrics, LyricsSource.MANUAL_EDIT, 0L)
+        PlaybackLyricsBridge.publish(track.id, parsed)
         _uiState.update { it.copy(lyrics = parsed) }
         embedLyricsToAudioTag(track, rawLyrics, 0L)
     }
@@ -749,6 +768,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 return@launch
             }
             val parsed = LrcParser.parse(content, LyricsSource.LOCAL_LRC_FILE, 0L)
+            PlaybackLyricsBridge.publish(track.id, parsed)
             _uiState.update { it.copy(lyrics = parsed) }
             embedLyricsToAudioTag(track, content, 0L)
         }

@@ -5,6 +5,18 @@ All notable changes to **LyricSync** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.0] - 2026-12-16
+
+### Added
+- **재생 화면 `⋮` 메뉴 최하단에 `환경 설정` 추가**: 재생 화면에서도 테마, 표시 모드, 화면 켜짐 유지 등 환경 설정을 바로 열 수 있도록 공통화
+- **Android Auto 한 줄 실시간 가사 표시 (옵션, 기본 ON)**: 차량 연결 시 싱크 가사(`.lrc`)의 현재 소절을 미디어 정보 영역에 실시간 표시 (환경 설정에서 ON/OFF 가능)
+
+### Changed
+- **반복 모드 3단계 순환 정비**: 반복 버튼 클릭 시 `전체 반복 → 현재 곡 반복 → 반복 해제`로 명확히 순환하고 현재 모드 안내 표시
+
+### Fixed
+- **Android Auto 폴더·앨범·아티스트 탭 재생 오류 수정**: `MediaLibrarySession.Callback`에 `onGetItem`, `onAddMediaItems`, `onSetMediaItems`를 구현해 IPC 전달 시 누락되던 `contentUri`를 복원하고, 선택한 폴더/앨범/아티스트 전체를 대기열로 로드해 이전·다음 곡 이동까지 정상 동작하도록 수정
+
 ## [1.7.1] - 2026-12-13
 
 ### Added

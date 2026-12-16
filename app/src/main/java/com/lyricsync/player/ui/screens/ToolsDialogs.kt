@@ -68,6 +68,7 @@ fun AppSettingsDialog(
     autoEmbedLyrics: Boolean,
     autoFetchMetadataAndArt: Boolean,
     keepScreenOnWhilePlaying: Boolean,
+    androidAutoLyricsEnabled: Boolean,
     flatFolderView: Boolean,
     autoExcludeRecordings: Boolean,
     onSelectTheme: (AppThemeMode) -> Unit,
@@ -76,6 +77,7 @@ fun AppSettingsDialog(
     onToggleAutoEmbedLyrics: (Boolean) -> Unit,
     onToggleAutoFetchMetadataAndArt: (Boolean) -> Unit,
     onToggleKeepScreenOn: (Boolean) -> Unit,
+    onToggleAndroidAutoLyrics: (Boolean) -> Unit,
     onToggleFlatFolderView: (Boolean) -> Unit,
     onToggleAutoExcludeRecordings: (Boolean) -> Unit,
     onDismiss: () -> Unit
@@ -246,7 +248,29 @@ fun AppSettingsDialog(
 
                 HorizontalDivider()
 
-                // 6. 폴더 보기 방식
+                // 6. Android Auto 차량 화면 실시간 한 줄 가사 표시
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Android Auto 한 줄 가사 표시", fontWeight = FontWeight.Medium)
+                        Text(
+                            "차량 연결 시 싱크 가사의 현재 소절을 미디어 정보 영역에 실시간 표시합니다.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = androidAutoLyricsEnabled,
+                        onCheckedChange = onToggleAndroidAutoLyrics
+                    )
+                }
+
+                HorizontalDivider()
+
+                // 7. 폴더 보기 방식
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,

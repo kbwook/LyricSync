@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -46,6 +47,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -116,7 +118,8 @@ fun NowPlayingScreen(
     onEmbedLyricsToTag: () -> Unit,
     onResetLyrics: () -> Unit,
     onAdjustLyricsFontSize: (Float) -> Unit,
-    onCycleDisplayMode: () -> Unit
+    onCycleDisplayMode: () -> Unit,
+    onOpenSettings: () -> Unit
 ) {
     val track = state.currentTrack
     var showLyricsSearchDialog by remember { mutableStateOf(false) }
@@ -241,6 +244,15 @@ fun NowPlayingScreen(
                                     onClick = {
                                         showMoreMenu = false
                                         onOpenAutoTag()
+                                    }
+                                )
+                                HorizontalDivider()
+                                DropdownMenuItem(
+                                    leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                                    text = { Text("환경 설정") },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        onOpenSettings()
                                     }
                                 )
                             }
@@ -480,11 +492,15 @@ fun NowPlayingScreen(
                 IconButton(onClick = onCycleRepeat) {
                     val icon = if (state.repeatMode == RepeatMode.ONE) Icons.Default.RepeatOne else Icons.Default.Repeat
                     val tint = when (state.repeatMode) {
-                        RepeatMode.OFF -> MaterialTheme.colorScheme.onSurfaceVariant
-                        RepeatMode.STOP_AFTER_CURRENT -> MaterialTheme.colorScheme.tertiary
-                        else -> MaterialTheme.colorScheme.primary
+                        RepeatMode.ALL, RepeatMode.ONE -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
                     }
-                    Icon(icon, contentDescription = "반복 모드", tint = tint)
+                    val desc = when (state.repeatMode) {
+                        RepeatMode.ALL -> "전체 반복"
+                        RepeatMode.ONE -> "현재 곡 반복"
+                        else -> "반복 해제"
+                    }
+                    Icon(icon, contentDescription = desc, tint = tint)
                 }
             }
         }

@@ -103,13 +103,7 @@ fun LibraryScreen(
     onExcludeFolders: (List<String>) -> Unit,
     onRestoreExcludedFolder: (String) -> Unit,
     onToggleAutoExcludeRecordings: (Boolean) -> Unit,
-    onToggleAutoEmbedLyrics: (Boolean) -> Unit,
-    onToggleFlatFolderView: (Boolean) -> Unit,
-    onSelectTheme: (AppThemeMode) -> Unit,
-    onSelectDisplayMode: (PlayerDisplayMode) -> Unit,
-    onToggleAutoFetchMetadataAndArt: (Boolean) -> Unit,
-    onToggleKeepScreenOn: (Boolean) -> Unit,
-    onRequestAllFilesAccess: () -> Unit,
+    onOpenSettings: () -> Unit,
     onExitApp: () -> Unit,
     onRefreshLibrary: () -> Unit,
     onPlayTracks: (List<AudioTrack>, Int) -> Unit,
@@ -129,7 +123,6 @@ fun LibraryScreen(
     onExportM3u: (UserPlaylist) -> Unit
 ) {
     var showToolsMenu by remember { mutableStateOf(false) }
-    var showSettingsDialog by remember { mutableStateOf(false) }
     var showTagManagementDialog by remember { mutableStateOf(false) }
     var showExcludedFoldersDialog by remember { mutableStateOf(false) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
@@ -299,7 +292,7 @@ fun LibraryScreen(
                                     text = { Text("환경 설정 (테마 · 자동 저장 · 폴더)") },
                                     onClick = {
                                         showToolsMenu = false
-                                        showSettingsDialog = true
+                                        onOpenSettings()
                                     }
                                 )
                                 DropdownMenuItem(
@@ -783,28 +776,6 @@ fun LibraryScreen(
     }
 
     // ==================== 다이얼로그 모음 ====================
-
-    if (showSettingsDialog) {
-        AppSettingsDialog(
-            currentTheme = state.appThemeMode,
-            currentDisplayMode = state.playerDisplayMode,
-            hasAllFilesAccess = state.hasAllFilesAccess,
-            autoEmbedLyrics = state.autoEmbedLyrics,
-            autoFetchMetadataAndArt = state.autoFetchMetadataAndArt,
-            keepScreenOnWhilePlaying = state.keepScreenOnWhilePlaying,
-            flatFolderView = state.flatFolderView,
-            autoExcludeRecordings = state.autoExcludeRecordings,
-            onSelectTheme = onSelectTheme,
-            onSelectDisplayMode = onSelectDisplayMode,
-            onRequestAllFilesAccess = onRequestAllFilesAccess,
-            onToggleAutoEmbedLyrics = onToggleAutoEmbedLyrics,
-            onToggleAutoFetchMetadataAndArt = onToggleAutoFetchMetadataAndArt,
-            onToggleKeepScreenOn = onToggleKeepScreenOn,
-            onToggleFlatFolderView = onToggleFlatFolderView,
-            onToggleAutoExcludeRecordings = onToggleAutoExcludeRecordings,
-            onDismiss = { showSettingsDialog = false }
-        )
-    }
 
     pendingDeletePlaylist?.let { targetPl ->
         AlertDialog(

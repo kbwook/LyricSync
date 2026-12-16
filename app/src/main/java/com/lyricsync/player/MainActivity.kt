@@ -45,6 +45,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.lyricsync.player.data.model.UserPlaylist
 import com.lyricsync.player.ui.PlayerViewModel
+import com.lyricsync.player.ui.screens.AppSettingsDialog
 import com.lyricsync.player.ui.screens.AutoTagDialog
 import com.lyricsync.player.ui.screens.EqualizerScreen
 import com.lyricsync.player.ui.screens.LibraryScreen
@@ -75,6 +76,7 @@ private fun LyricSyncRoot(
     val context = LocalContext.current
     val state by vm.uiState.collectAsState()
     val navController = rememberNavController()
+    var showSettingsDialog by remember { mutableStateOf(false) }
 
     // 음악 재생 중 화면 계속 켜기 (기본 ON; 끄면 시스템 화면 꺼짐 설정 따름)
     DisposableEffect(state.keepScreenOnWhilePlaying, state.isPlaying) {
@@ -230,13 +232,7 @@ private fun LyricSyncRoot(
                 onExcludeFolders = vm::excludeFolders,
                 onRestoreExcludedFolder = vm::restoreExcludedFolder,
                 onToggleAutoExcludeRecordings = vm::setAutoExcludeRecordings,
-                onToggleAutoEmbedLyrics = vm::setAutoEmbedLyrics,
-                onToggleFlatFolderView = vm::setFlatFolderView,
-                onSelectTheme = vm::setAppThemeMode,
-                onSelectDisplayMode = vm::setPlayerDisplayMode,
-                onToggleAutoFetchMetadataAndArt = vm::setAutoFetchMetadataAndArt,
-                onToggleKeepScreenOn = vm::setKeepScreenOnWhilePlaying,
-                onRequestAllFilesAccess = { launchAllFilesAccessSettings() },
+                onOpenSettings = { showSettingsDialog = true },
                 onExitApp = onExitApp,
                 onRefreshLibrary = vm::loadLibrary,
                 onPlayTracks = { list, index ->
@@ -291,7 +287,8 @@ private fun LyricSyncRoot(
                 onEmbedLyricsToTag = vm::bakeOffsetAndEmbedLyrics,
                 onResetLyrics = vm::resetLyrics,
                 onAdjustLyricsFontSize = vm::adjustLyricsFontSize,
-                onCycleDisplayMode = vm::cyclePlayerDisplayMode
+                onCycleDisplayMode = vm::cyclePlayerDisplayMode,
+                onOpenSettings = { showSettingsDialog = true }
             )
         }
 
@@ -308,6 +305,30 @@ private fun LyricSyncRoot(
                 onBack = { navController.popBackStack() }
             )
         }
+    }
+
+    if (showSettingsDialog) {
+        AppSettingsDialog(
+            currentTheme = state.appThemeMode,
+            currentDisplayMode = state.playerDisplayMode,
+            hasAllFilesAccess = state.hasAllFilesAccess,
+            autoEmbedLyrics = state.autoEmbedLyrics,
+            autoFetchMetadataAndArt = state.autoFetchMetadataAndArt,
+            keepScreenOnWhilePlaying = state.keepScreenOnWhilePlaying,
+            androidAutoLyricsEnabled = state.androidAutoLyricsEnabled,
+            flatFolderView = state.flatFolderView,
+            autoExcludeRecordings = state.autoExcludeRecordings,
+            onSelectTheme = vm::setAppThemeMode,
+            onSelectDisplayMode = vm::setPlayerDisplayMode,
+            onRequestAllFilesAccess = { launchAllFilesAccessSettings() },
+            onToggleAutoEmbedLyrics = vm::setAutoEmbedLyrics,
+            onToggleAutoFetchMetadataAndArt = vm::setAutoFetchMetadataAndArt,
+            onToggleKeepScreenOn = vm::setKeepScreenOnWhilePlaying,
+            onToggleAndroidAutoLyrics = vm::setAndroidAutoLyricsEnabled,
+            onToggleFlatFolderView = vm::setFlatFolderView,
+            onToggleAutoExcludeRecordings = vm::setAutoExcludeRecordings,
+            onDismiss = { showSettingsDialog = false }
+        )
     }
 
     val autoTagTarget = state.autoTagTargetTrack
