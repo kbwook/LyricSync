@@ -5,6 +5,14 @@ All notable changes to **LyricSync** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.9.0] - 2026-12-16
+
+### Added
+- **앱 버전 및 제작자 정보 표시**: `환경 설정` 하단에 현재 버전(`v1.9.0`, Build 번호), 제작자(`kbwook`), GitHub 저장소 바로가기 추가
+- **GitHub 최신 버전 확인 및 앱 내 업데이트**:
+  - GitHub Releases API로 새 버전을 자동/수동 확인하고, 새 버전이 있으면 릴리즈 노트 표시 및 APK 다운로드 → 시스템 패키지 설치 화면 바로 실행 지원 (`FileProvider`, `REQUEST_INSTALL_PACKAGES`)
+  - GitHub 릴리즈 페이지 바로 열기 버튼 함께 제공
+
 ## [1.8.0] - 2026-12-16
 
 ### Added

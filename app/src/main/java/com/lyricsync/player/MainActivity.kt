@@ -191,6 +191,16 @@ private fun LyricSyncRoot(
         }
     }
 
+    // 업데이트 APK 다운로드 완료 시 Android 패키지 설치 화면 자동 실행
+    LaunchedEffect(Unit) {
+        vm.installApkIntent.collect { intent ->
+            runCatching { context.startActivity(intent) }
+                .onFailure {
+                    Toast.makeText(context, "설치 화면을 열지 못했습니다: ${it.localizedMessage}", Toast.LENGTH_LONG).show()
+                }
+        }
+    }
+
     LaunchedEffect(state.statusMessage) {
         val msg = state.statusMessage
         if (msg != null) {
@@ -318,6 +328,11 @@ private fun LyricSyncRoot(
             androidAutoLyricsEnabled = state.androidAutoLyricsEnabled,
             flatFolderView = state.flatFolderView,
             autoExcludeRecordings = state.autoExcludeRecordings,
+            isCheckingUpdate = state.isCheckingUpdate,
+            availableUpdate = state.availableUpdate,
+            updateStatusText = state.updateStatusText,
+            isDownloadingUpdate = state.isDownloadingUpdate,
+            updateDownloadProgress = state.updateDownloadProgress,
             onSelectTheme = vm::setAppThemeMode,
             onSelectDisplayMode = vm::setPlayerDisplayMode,
             onRequestAllFilesAccess = { launchAllFilesAccessSettings() },
@@ -327,6 +342,13 @@ private fun LyricSyncRoot(
             onToggleAndroidAutoLyrics = vm::setAndroidAutoLyricsEnabled,
             onToggleFlatFolderView = vm::setFlatFolderView,
             onToggleAutoExcludeRecordings = vm::setAutoExcludeRecordings,
+            onCheckForUpdate = { vm.checkForAppUpdate(silent = false) },
+            onDownloadAndInstallUpdate = vm::downloadAndInstallUpdate,
+            onOpenUrl = { url ->
+                runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                }
+            },
             onDismiss = { showSettingsDialog = false }
         )
     }

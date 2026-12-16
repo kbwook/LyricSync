@@ -27,10 +27,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -52,9 +54,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.lyricsync.player.BuildConfig
 import com.lyricsync.player.data.model.AudioTrack
 import com.lyricsync.player.data.model.PlayerDisplayMode
 import com.lyricsync.player.data.model.UserPlaylist
+import com.lyricsync.player.data.remote.AppUpdateChecker
+import com.lyricsync.player.data.remote.AppUpdateInfo
 import com.lyricsync.player.ui.theme.AppThemeMode
 
 /**
@@ -71,6 +76,11 @@ fun AppSettingsDialog(
     androidAutoLyricsEnabled: Boolean,
     flatFolderView: Boolean,
     autoExcludeRecordings: Boolean,
+    isCheckingUpdate: Boolean,
+    availableUpdate: AppUpdateInfo?,
+    updateStatusText: String?,
+    isDownloadingUpdate: Boolean,
+    updateDownloadProgress: Int,
     onSelectTheme: (AppThemeMode) -> Unit,
     onSelectDisplayMode: (PlayerDisplayMode) -> Unit,
     onRequestAllFilesAccess: () -> Unit,
@@ -80,6 +90,9 @@ fun AppSettingsDialog(
     onToggleAndroidAutoLyrics: (Boolean) -> Unit,
     onToggleFlatFolderView: (Boolean) -> Unit,
     onToggleAutoExcludeRecordings: (Boolean) -> Unit,
+    onCheckForUpdate: () -> Unit,
+    onDownloadAndInstallUpdate: () -> Unit,
+    onOpenUrl: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
@@ -304,6 +317,117 @@ fun AppSettingsDialog(
                         )
                     }
                     Switch(checked = autoExcludeRecordings, onCheckedChange = onToggleAutoExcludeRecordings)
+                }
+
+                HorizontalDivider()
+
+                // 9. 앱 정보 (버전 · 제작자) 및 GitHub 업데이트 확인
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("LyricSync", fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Text(
+                            text = "제작자: ${AppUpdateChecker.CREATOR_NAME} (${AppUpdateChecker.CREATOR_EMAIL})",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "GitHub: github.com/${AppUpdateChecker.GITHUB_OWNER}/${AppUpdateChecker.GITHUB_REPO}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.clickable { onOpenUrl(AppUpdateChecker.REPO_URL) }
+                        )
+
+                        if (!updateStatusText.isNullOrBlank()) {
+                            Text(
+                                text = updateStatusText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (availableUpdate != null) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                        }
+
+                        if (isDownloadingUpdate) {
+                            LinearProgressIndicator(
+                                progress = { (updateDownloadProgress / 100f).coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text(
+                                text = "다운로드 진행률: $updateDownloadProgress%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        if (availableUpdate != null && availableUpdate.releaseNotes.isNotBlank()) {
+                            Text(
+                                text = availableUpdate.releaseNotes.take(220),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 4,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (availableUpdate != null && !availableUpdate.apkDownloadUrl.isNullOrBlank()) {
+                                Button(
+                                    onClick = onDownloadAndInstallUpdate,
+                                    enabled = !isDownloadingUpdate,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("v${availableUpdate.latestVersion} 업데이트")
+                                }
+                            } else {
+                                OutlinedButton(
+                                    onClick = onCheckForUpdate,
+                                    enabled = !isCheckingUpdate && !isDownloadingUpdate,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    if (isCheckingUpdate) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp
+                                        )
+                                    } else {
+                                        Text("업데이트 확인")
+                                    }
+                                }
+                            }
+                            TextButton(
+                                onClick = {
+                                    onOpenUrl(availableUpdate?.htmlUrl ?: AppUpdateChecker.RELEASES_PAGE_URL)
+                                }
+                            ) {
+                                Text("GitHub 릴리즈")
+                            }
+                        }
+                    }
                 }
             }
         },

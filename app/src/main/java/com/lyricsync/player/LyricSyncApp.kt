@@ -6,6 +6,7 @@ import com.lyricsync.player.audio.ShakeDetector
 import com.lyricsync.player.data.LibraryPreferences
 import com.lyricsync.player.data.MediaLibraryRepository
 import com.lyricsync.player.data.db.LyricSyncDatabase
+import com.lyricsync.player.data.remote.AppUpdateChecker
 import com.lyricsync.player.data.remote.LrcLibApiClient
 import com.lyricsync.player.data.remote.OnlineMetadataRepository
 import com.lyricsync.player.data.tag.AudioTagManager
@@ -29,6 +30,7 @@ class AppContainer(app: Application) {
     val audioTagManager: AudioTagManager = AudioTagManager(app)
     val lrcLibApiClient: LrcLibApiClient = LrcLibApiClient()
     val onlineMetadataRepository: OnlineMetadataRepository = OnlineMetadataRepository()
+    val appUpdateChecker: AppUpdateChecker = AppUpdateChecker()
     val lyricsRepository: LyricsRepository = LyricsRepository(
         context = app,
         tagManager = audioTagManager,

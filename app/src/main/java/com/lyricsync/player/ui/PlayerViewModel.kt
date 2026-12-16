@@ -2,6 +2,7 @@ package com.lyricsync.player.ui
 
 import android.app.Application
 import android.content.ComponentName
+import android.content.Intent
 import android.content.IntentSender
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
@@ -12,6 +13,7 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import com.lyricsync.player.BuildConfig
 import com.lyricsync.player.LyricSyncApp
 import com.lyricsync.player.audio.DspAudioProcessor
 import com.lyricsync.player.audio.DspEngineHolder
@@ -21,6 +23,8 @@ import com.lyricsync.player.data.MediaLibraryRepository
 import com.lyricsync.player.data.db.PlaylistEntity
 import com.lyricsync.player.data.db.PlaylistTrackEntity
 import com.lyricsync.player.data.db.ResumePositionEntity
+import com.lyricsync.player.data.remote.AppUpdateInfo
+import com.lyricsync.player.data.remote.UpdateCheckResult
 import com.lyricsync.player.data.model.AbRepeatState
 import com.lyricsync.player.data.model.AudioOutputDevice
 import com.lyricsync.player.data.model.AudioOutputType
@@ -120,6 +124,13 @@ data class LyricSyncUiState(
     val shakeToSkipEnabled: Boolean = false,
     val shakeSensitivity: Float = 0.5f,
 
+    // GitHub 앱 업데이트 상태
+    val isCheckingUpdate: Boolean = false,
+    val availableUpdate: AppUpdateInfo? = null,
+    val updateStatusText: String? = null,
+    val isDownloadingUpdate: Boolean = false,
+    val updateDownloadProgress: Int = 0,
+
     // 사용자 알림 메시지
     val statusMessage: String? = null
 ) {
@@ -145,6 +156,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _writePermissionRequest = MutableSharedFlow<IntentSender>(extraBufferCapacity = 1)
     val writePermissionRequest: SharedFlow<IntentSender> = _writePermissionRequest.asSharedFlow()
+
+    private val _installApkIntent = MutableSharedFlow<Intent>(extraBufferCapacity = 1)
+    val installApkIntent: SharedFlow<Intent> = _installApkIntent.asSharedFlow()
 
     private var mediaController: MediaController? = null
     private var pendingTagAction: PendingTagAction? = null
@@ -174,6 +188,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         connectMediaController()
         startPositionTicker()
         loadPlaylists()
+        checkForAppUpdate(silent = true)
     }
 
     private fun initOutputDeviceProfiles() {
@@ -451,6 +466,91 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun setAndroidAutoLyricsEnabled(enabled: Boolean) {
         container.libraryPreferences.setAndroidAutoLyricsEnabled(enabled)
         _uiState.update { it.copy(androidAutoLyricsEnabled = enabled) }
+    }
+
+    // ==================== GitHub 앱 업데이트 확인 및 설치 ====================
+
+    fun checkForAppUpdate(silent: Boolean = false) {
+        if (_uiState.value.isCheckingUpdate || _uiState.value.isDownloadingUpdate) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isCheckingUpdate = true,
+                    updateStatusText = if (silent) it.updateStatusText else "GitHub에서 최신 버전을 확인 중입니다..."
+                )
+            }
+            val currentVersion = BuildConfig.VERSION_NAME
+            when (val res = container.appUpdateChecker.checkForUpdate(currentVersion)) {
+                is UpdateCheckResult.UpdateAvailable -> {
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdate = false,
+                            availableUpdate = res.info,
+                            updateStatusText = "새 버전 v${res.info.latestVersion}을 사용할 수 있습니다!"
+                        )
+                    }
+                    if (!silent) {
+                        showMessage("새 버전 v${res.info.latestVersion}이 있습니다.")
+                    }
+                }
+                is UpdateCheckResult.UpToDate -> {
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdate = false,
+                            availableUpdate = null,
+                            updateStatusText = if (silent) null else "현재 최신 버전(v${res.currentVersion})을 사용 중입니다."
+                        )
+                    }
+                }
+                is UpdateCheckResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdate = false,
+                            updateStatusText = if (silent) null else res.message
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun downloadAndInstallUpdate() {
+        val update = _uiState.value.availableUpdate ?: return
+        if (_uiState.value.isDownloadingUpdate) return
+        if (update.apkDownloadUrl.isNullOrBlank()) {
+            showMessage("APK 다운로드 URL이 없습니다. GitHub 릴리즈 페이지를 이용해 주세요.")
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isDownloadingUpdate = true,
+                    updateDownloadProgress = 0,
+                    updateStatusText = "v${update.latestVersion} APK 다운로드 중..."
+                )
+            }
+            val apkFile = container.appUpdateChecker.downloadApk(getApplication(), update) { pct ->
+                _uiState.update { it.copy(updateDownloadProgress = pct) }
+            }
+            if (apkFile != null) {
+                val intent = container.appUpdateChecker.createInstallIntent(getApplication(), apkFile)
+                _uiState.update {
+                    it.copy(
+                        isDownloadingUpdate = false,
+                        updateDownloadProgress = 100,
+                        updateStatusText = "다운로드 완료 · 설치 화면을 실행합니다."
+                    )
+                }
+                _installApkIntent.tryEmit(intent)
+            } else {
+                _uiState.update {
+                    it.copy(
+                        isDownloadingUpdate = false,
+                        updateStatusText = "APK 다운로드에 실패했습니다. GitHub 릴리즈 페이지에서 직접 받아주세요."
+                    )
+                }
+            }
+        }
     }
 
     /**
