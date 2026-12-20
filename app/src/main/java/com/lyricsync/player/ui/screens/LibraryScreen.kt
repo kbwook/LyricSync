@@ -5,6 +5,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.graphics.Brush
@@ -348,6 +349,7 @@ fun LibraryScreen(
                     track = current,
                     isPlaying = state.isPlaying,
                     onClick = onOpenNowPlaying,
+                    onAddToPlaylist = { pendingTrackIdsForPlaylist = listOf(current.id) },
                     onTogglePlayPause = onTogglePlayPause,
                     onSkipNext = onSkipNext
                 )
@@ -1035,7 +1037,7 @@ private fun TrackRow(
                 fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
                 color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE)
             )
             Text(
                 text = listOf(track.artist, track.formatLabel, formatDuration(track.durationMs))
@@ -1138,6 +1140,7 @@ private fun MiniPlayerBar(
     track: AudioTrack,
     isPlaying: Boolean,
     onClick: () -> Unit,
+    onAddToPlaylist: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit
 ) {
@@ -1153,9 +1156,9 @@ private fun MiniPlayerBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             AlbumArtBox(
                 albumArtUri = track.albumArtUri,
@@ -1166,7 +1169,12 @@ private fun MiniPlayerBar(
             )
 
             Column(modifier = Modifier.weight(1f)) {
-                Text(track.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    text = track.title,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE)
+                )
                 Text(
                     track.artist,
                     style = MaterialTheme.typography.bodySmall,
@@ -1176,6 +1184,13 @@ private fun MiniPlayerBar(
                 )
             }
 
+            IconButton(onClick = onAddToPlaylist) {
+                Icon(
+                    Icons.AutoMirrored.Filled.PlaylistAdd,
+                    contentDescription = "현재 곡을 재생목록에 추가",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             IconButton(onClick = onTogglePlayPause) {
                 Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = "재생/일시정지")
             }

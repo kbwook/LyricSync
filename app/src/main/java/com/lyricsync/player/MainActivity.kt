@@ -50,6 +50,7 @@ import com.lyricsync.player.ui.screens.AutoTagDialog
 import com.lyricsync.player.ui.screens.EqualizerScreen
 import com.lyricsync.player.ui.screens.LibraryScreen
 import com.lyricsync.player.ui.screens.NowPlayingScreen
+import com.lyricsync.player.ui.screens.SaveTracksToPlaylistDialog
 import com.lyricsync.player.ui.theme.LyricSyncTheme
 
 class MainActivity : ComponentActivity() {
@@ -77,6 +78,7 @@ private fun LyricSyncRoot(
     val state by vm.uiState.collectAsState()
     val navController = rememberNavController()
     var showSettingsDialog by remember { mutableStateOf(false) }
+    var pendingPlaylistTrackIds by remember { mutableStateOf<List<Long>?>(null) }
 
     // 음악 재생 중 화면 계속 켜기 (기본 ON; 끄면 시스템 화면 꺼짐 설정 따름)
     DisposableEffect(state.keepScreenOnWhilePlaying, state.isPlaying) {
@@ -299,6 +301,9 @@ private fun LyricSyncRoot(
                 onResetLyrics = vm::resetLyrics,
                 onAdjustLyricsFontSize = vm::adjustLyricsFontSize,
                 onCycleDisplayMode = vm::cyclePlayerDisplayMode,
+                onAddCurrentTrackToPlaylist = {
+                    state.currentTrack?.let { pendingPlaylistTrackIds = listOf(it.id) }
+                },
                 onOpenSettings = { showSettingsDialog = true }
             )
         }
@@ -371,6 +376,17 @@ private fun LyricSyncRoot(
             onSearch = { q -> vm.openAutoTagSuggestions(autoTagTarget, q) },
             onApply = { cand, fetchLyrics -> vm.applyMetadataCandidate(autoTagTarget, cand, fetchLyrics) },
             onDismiss = vm::dismissAutoTagDialog
+        )
+    }
+
+    val pendingPlIds = pendingPlaylistTrackIds
+    if (pendingPlIds != null) {
+        SaveTracksToPlaylistDialog(
+            selectedCount = pendingPlIds.size,
+            playlists = state.playlists,
+            onCreateNewPlaylist = { name -> vm.createPlaylistWithTracks(name, pendingPlIds) },
+            onAddToExistingPlaylist = { plId -> vm.addTracksToPlaylist(plId, pendingPlIds) },
+            onDismiss = { pendingPlaylistTrackIds = null }
         )
     }
     }

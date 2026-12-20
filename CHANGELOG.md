@@ -5,6 +5,12 @@ All notable changes to **LyricSync** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.12.1] - 2026-12-20
+
+### Added
+- **어느 화면에서든 현재 재생 곡 재생목록에 추가**: 재생 화면 상단 바(`+` 재생목록 버튼 및 `⋮` 메뉴)와 라이브러리 전 탭 하단 미니 플레이어 바에 `재생목록에 추가` 버튼 추가
+- **긴 곡 제목 무한 마퀴(Marquee) 스크롤**: 재생 화면 상단 바·미니멀 화면, 하단 미니 플레이어 바, 곡 목록에서 한 줄에 다 안 보이는 긴 제목이 왼쪽으로 부드럽게 반복 스크롤되도록 개선
+
 ## [1.12.0] - 2026-12-16
 
 ### Added

@@ -3,6 +3,7 @@ package com.lyricsync.player.ui.screens
 import android.graphics.drawable.BitmapDrawable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -119,6 +121,7 @@ fun NowPlayingScreen(
     onResetLyrics: () -> Unit,
     onAdjustLyricsFontSize: (Float) -> Unit,
     onCycleDisplayMode: () -> Unit,
+    onAddCurrentTrackToPlaylist: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
     val track = state.currentTrack
@@ -147,7 +150,7 @@ fun NowPlayingScreen(
                             text = track?.title ?: "재생 중인 곡 없음",
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE)
                         )
                         if (track != null) {
                             Text(
@@ -155,7 +158,7 @@ fun NowPlayingScreen(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE)
                             )
                         }
                     }
@@ -166,6 +169,15 @@ fun NowPlayingScreen(
                     }
                 },
                 actions = {
+                    if (track != null) {
+                        IconButton(onClick = onAddCurrentTrackToPlaylist) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.PlaylistAdd,
+                                contentDescription = "재생목록에 추가",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
                     IconButton(onClick = onCycleDisplayMode) {
                         Icon(
                             Icons.Default.Lyrics,
@@ -193,6 +205,14 @@ fun NowPlayingScreen(
                                 expanded = showMoreMenu,
                                 onDismissRequest = { showMoreMenu = false }
                             ) {
+                                DropdownMenuItem(
+                                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = null) },
+                                    text = { Text("재생목록에 추가") },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        onAddCurrentTrackToPlaylist()
+                                    }
+                                )
                                 DropdownMenuItem(
                                     leadingIcon = { Icon(Icons.Default.Sync, contentDescription = null) },
                                     text = { Text("가사 싱크 · 글꼴 조절") },
@@ -383,14 +403,14 @@ fun NowPlayingScreen(
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE)
                             )
                             Text(
                                 text = "${track.artist} · ${track.album}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE)
                             )
                         }
                     }
