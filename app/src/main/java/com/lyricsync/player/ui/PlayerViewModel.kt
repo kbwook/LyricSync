@@ -20,6 +20,7 @@ import com.lyricsync.player.audio.DspEngineHolder
 import com.lyricsync.player.audio.LyricSyncPlaybackService
 import com.lyricsync.player.audio.PlaybackLyricsBridge
 import com.lyricsync.player.data.MediaLibraryRepository
+import com.lyricsync.player.data.SettingsBackupManager
 import com.lyricsync.player.data.db.PlaylistEntity
 import com.lyricsync.player.data.db.PlaylistTrackEntity
 import com.lyricsync.player.data.db.ResumePositionEntity
@@ -83,8 +84,10 @@ data class LyricSyncUiState(
     val playerDisplayMode: PlayerDisplayMode = PlayerDisplayMode.MIXED,
     val autoFetchMetadataAndArt: Boolean = true,
     val keepScreenOnWhilePlaying: Boolean = true,
+    val hideSystemNavBar: Boolean = true,
     val androidAutoLyricsEnabled: Boolean = true,
     val hasAllFilesAccess: Boolean = false,
+    val hasExternalSettingsFile: Boolean = false,
 
     val currentTrack: AudioTrack? = null,
     val queue: List<AudioTrack> = emptyList(),
@@ -179,6 +182,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val autoMetadataAttemptedIds = mutableSetOf<Long>()
 
     init {
+        reloadPreferencesIntoUiState()
+        initOutputDeviceProfiles()
+        connectMediaController()
+        startPositionTicker()
+        loadPlaylists()
+        checkForAppUpdate(silent = true)
+    }
+
+    private fun reloadPreferencesIntoUiState() {
         val effectiveGeminiKey = container.libraryPreferences.getEffectiveGeminiApiKey()
         _uiState.update {
             it.copy(
@@ -191,18 +203,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 autoSwitchProfileEnabled = container.libraryPreferences.isAutoSwitchOutputProfile(),
                 autoFetchMetadataAndArt = container.libraryPreferences.isAutoFetchMetadataAndArt(),
                 keepScreenOnWhilePlaying = container.libraryPreferences.isKeepScreenOnWhilePlaying(),
+                hideSystemNavBar = container.libraryPreferences.isHideSystemNavBar(),
                 androidAutoLyricsEnabled = container.libraryPreferences.isAndroidAutoLyricsEnabled(),
                 hasAllFilesAccess = container.audioTagManager.hasAllFilesAccess(),
+                hasExternalSettingsFile = SettingsBackupManager.hasExternalSettingsFile(),
                 geminiApiKeyMasked = GeminiMetadataClassifier.maskApiKey(effectiveGeminiKey),
                 isUsingCustomGeminiKey = container.libraryPreferences.hasCustomGeminiApiKey(),
                 hasDefaultGeminiKey = container.libraryPreferences.getDefaultGeminiApiKey().isNotBlank()
             )
         }
-        initOutputDeviceProfiles()
-        connectMediaController()
-        startPositionTicker()
-        loadPlaylists()
-        checkForAppUpdate(silent = true)
     }
 
     private fun initOutputDeviceProfiles() {
@@ -479,7 +488,52 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setAndroidAutoLyricsEnabled(enabled: Boolean) {
         container.libraryPreferences.setAndroidAutoLyricsEnabled(enabled)
-        _uiState.update { it.copy(androidAutoLyricsEnabled = enabled) }
+        _uiState.update {
+            it.copy(
+                androidAutoLyricsEnabled = enabled,
+                hasExternalSettingsFile = SettingsBackupManager.hasExternalSettingsFile()
+            )
+        }
+    }
+
+    fun setHideSystemNavBar(enabled: Boolean) {
+        container.libraryPreferences.setHideSystemNavBar(enabled)
+        _uiState.update {
+            it.copy(
+                hideSystemNavBar = enabled,
+                hasExternalSettingsFile = SettingsBackupManager.hasExternalSettingsFile()
+            )
+        }
+    }
+
+    fun exportSettingsToUri(uri: Uri) {
+        viewModelScope.launch {
+            val ok = SettingsBackupManager.exportToUri(
+                getApplication(),
+                uri,
+                container.libraryPreferences.toSnapshot()
+            )
+            showMessage(if (ok) "설정 파일을 저장했습니다." else "설정 파일 내보내기에 실패했습니다.")
+        }
+    }
+
+    fun importSettingsFromUri(uri: Uri) {
+        viewModelScope.launch {
+            val snap = SettingsBackupManager.importFromUri(getApplication(), uri)
+            if (snap != null) {
+                container.libraryPreferences.applySnapshot(snap)
+                reloadPreferencesIntoUiState()
+                applyLibraryFilters()
+                showMessage("이전 설정을 복원했습니다.")
+            } else {
+                showMessage("설정 파일을 읽지 못했습니다.")
+            }
+        }
+    }
+
+    fun deleteExternalSettingsFile() {
+        SettingsBackupManager.deleteExternalSettingsFile()
+        _uiState.update { it.copy(hasExternalSettingsFile = SettingsBackupManager.hasExternalSettingsFile()) }
     }
 
     // ==================== Gemini AI API 키 관리 ====================
@@ -721,7 +775,22 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun refreshAllFilesAccess() {
-        _uiState.update { it.copy(hasAllFilesAccess = container.audioTagManager.hasAllFilesAccess()) }
+        val granted = container.audioTagManager.hasAllFilesAccess()
+        if (granted) {
+            val restored = container.libraryPreferences.syncOrRestoreOnStorageAccessGranted()
+            reloadPreferencesIntoUiState()
+            applyLibraryFilters()
+            if (restored) {
+                showMessage("외부 설정 파일에서 이전 설정을 자동으로 복원했습니다.")
+            }
+        } else {
+            _uiState.update {
+                it.copy(
+                    hasAllFilesAccess = false,
+                    hasExternalSettingsFile = SettingsBackupManager.hasExternalSettingsFile()
+                )
+            }
+        }
     }
 
     fun updateSearchQuery(query: String) {

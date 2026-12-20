@@ -5,6 +5,17 @@ All notable changes to **LyricSync** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.13.0] - 2026-12-20
+
+### Added
+- **설정 파일 자동 저장 및 재설치·업데이트 시 자동 복원**:
+  - 변경된 모든 설정을 `Documents/LyricSync/lyricsync_settings.json`에 자동 저장하여 앱 업데이트나 재설치 후에도 이전 설정을 자동으로 복원
+  - `환경 설정`에서 수동 `내보내기` / `불러오기` 및 **`앱 삭제 (설정 파일 유지/삭제 선택)`** 다이얼로그 지원
+- **하단 시스템 메뉴바 숨기기 (기본 ON)**: 앱 실행 중 하단 내비게이션 바를 자동 숨김 처리(하단 스와이프로 일시 표시), `환경 설정`에서 ON/OFF 가능
+
+### Changed
+- **Adaptive Icon 전면 적용**: 기기별(삼성/픽셀/샤오미 등) 아이콘 배경이 검정/흰색으로 제각각 보이던 현상을 해결하기 위해 표준 Android `<adaptive-icon>` (`background` + `foreground` + `monochrome`)으로 교체
+
 ## [1.12.1] - 2026-12-20
 
 ### Added

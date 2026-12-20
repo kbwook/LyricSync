@@ -39,6 +39,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -63,8 +66,27 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isNavigationBarContrastEnforced = false
         }
+        applyNavigationBarVisibility()
         setContent {
             LyricSyncRoot(onExitApp = { finish() })
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            applyNavigationBarVisibility()
+        }
+    }
+
+    private fun applyNavigationBarVisibility() {
+        val hideNav = (application as? LyricSyncApp)?.container?.libraryPreferences?.isHideSystemNavBar() ?: true
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (hideNav) {
+            controller.hide(WindowInsetsCompat.Type.navigationBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.navigationBars())
         }
     }
 }
@@ -113,7 +135,10 @@ private fun LyricSyncRoot(
         }
     }
 
-    LyricSyncTheme(themeMode = state.appThemeMode) {
+    LyricSyncTheme(
+        themeMode = state.appThemeMode,
+        hideSystemNavBar = state.hideSystemNavBar
+    ) {
 
     val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         Manifest.permission.READ_MEDIA_AUDIO
@@ -171,6 +196,18 @@ private fun LyricSyncRoot(
         if (uri != null && pl != null) {
             vm.exportPlaylistToM3u(pl, uri)
         }
+    }
+
+    // 설정 파일 수동 내보내기 / 불러오기 런처
+    val settingsExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) vm.exportSettingsToUri(uri)
+    }
+    val settingsImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) vm.importSettingsFromUri(uri)
     }
 
     LaunchedEffect(Unit) {
@@ -331,9 +368,11 @@ private fun LyricSyncRoot(
             autoEmbedLyrics = state.autoEmbedLyrics,
             autoFetchMetadataAndArt = state.autoFetchMetadataAndArt,
             keepScreenOnWhilePlaying = state.keepScreenOnWhilePlaying,
+            hideSystemNavBar = state.hideSystemNavBar,
             androidAutoLyricsEnabled = state.androidAutoLyricsEnabled,
             flatFolderView = state.flatFolderView,
             autoExcludeRecordings = state.autoExcludeRecordings,
+            hasExternalSettingsFile = state.hasExternalSettingsFile,
             isCheckingUpdate = state.isCheckingUpdate,
             availableUpdate = state.availableUpdate,
             updateStatusText = state.updateStatusText,
@@ -350,6 +389,7 @@ private fun LyricSyncRoot(
             onToggleAutoEmbedLyrics = vm::setAutoEmbedLyrics,
             onToggleAutoFetchMetadataAndArt = vm::setAutoFetchMetadataAndArt,
             onToggleKeepScreenOn = vm::setKeepScreenOnWhilePlaying,
+            onToggleHideSystemNavBar = vm::setHideSystemNavBar,
             onToggleAndroidAutoLyrics = vm::setAndroidAutoLyricsEnabled,
             onToggleFlatFolderView = vm::setFlatFolderView,
             onToggleAutoExcludeRecordings = vm::setAutoExcludeRecordings,
@@ -358,6 +398,23 @@ private fun LyricSyncRoot(
             onSaveGeminiApiKey = vm::saveCustomGeminiApiKey,
             onResetGeminiApiKeyToDefault = vm::resetGeminiApiKeyToDefault,
             onTestGeminiApiKey = vm::testGeminiApiKey,
+            onExportSettings = { settingsExportLauncher.launch("lyricsync_settings.json") },
+            onImportSettings = { settingsImportLauncher.launch(arrayOf("application/json", "text/*", "*/*")) },
+            onUninstallApp = { deleteSettings ->
+                if (deleteSettings) {
+                    vm.deleteExternalSettingsFile()
+                }
+                showSettingsDialog = false
+                runCatching {
+                    val uninstallIntent = Intent(
+                        Intent.ACTION_DELETE,
+                        Uri.parse("package:${context.packageName}")
+                    )
+                    context.startActivity(uninstallIntent)
+                }.onFailure {
+                    Toast.makeText(context, "앱 삭제 화면을 열지 못했습니다.", Toast.LENGTH_SHORT).show()
+                }
+            },
             onOpenUrl = { url ->
                 runCatching {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))

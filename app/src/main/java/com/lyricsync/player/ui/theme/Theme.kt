@@ -12,6 +12,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 
 /**
  * 상용 프리미엄 음악 앱(Tidal, Spotify, Apple Music, 하이파이 오디오, 세피아 페이퍼) 레퍼런스 기반 6종 스킨 테마.
@@ -176,6 +178,7 @@ private val NordicLightScheme = lightColorScheme(
 @Composable
 fun LyricSyncTheme(
     themeMode: AppThemeMode = AppThemeMode.OBSIDIAN_PRO,
+    hideSystemNavBar: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val scheme = when (themeMode) {
@@ -209,6 +212,13 @@ fun LyricSyncTheme(
                 val insetsController = WindowCompat.getInsetsController(activity.window, view)
                 insetsController.isAppearanceLightStatusBars = !themeMode.isDark
                 insetsController.isAppearanceLightNavigationBars = !themeMode.isDark
+                insetsController.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                if (hideSystemNavBar) {
+                    insetsController.hide(WindowInsetsCompat.Type.navigationBars())
+                } else {
+                    insetsController.show(WindowInsetsCompat.Type.navigationBars())
+                }
             }
         }
     }

@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.lyricsync.player.BuildConfig
+import com.lyricsync.player.data.SettingsBackupManager
 import com.lyricsync.player.data.model.AudioTrack
 import com.lyricsync.player.data.model.PlayerDisplayMode
 import com.lyricsync.player.data.model.UserPlaylist
@@ -73,9 +74,11 @@ fun AppSettingsDialog(
     autoEmbedLyrics: Boolean,
     autoFetchMetadataAndArt: Boolean,
     keepScreenOnWhilePlaying: Boolean,
+    hideSystemNavBar: Boolean,
     androidAutoLyricsEnabled: Boolean,
     flatFolderView: Boolean,
     autoExcludeRecordings: Boolean,
+    hasExternalSettingsFile: Boolean,
     isCheckingUpdate: Boolean,
     availableUpdate: AppUpdateInfo?,
     updateStatusText: String?,
@@ -92,6 +95,7 @@ fun AppSettingsDialog(
     onToggleAutoEmbedLyrics: (Boolean) -> Unit,
     onToggleAutoFetchMetadataAndArt: (Boolean) -> Unit,
     onToggleKeepScreenOn: (Boolean) -> Unit,
+    onToggleHideSystemNavBar: (Boolean) -> Unit,
     onToggleAndroidAutoLyrics: (Boolean) -> Unit,
     onToggleFlatFolderView: (Boolean) -> Unit,
     onToggleAutoExcludeRecordings: (Boolean) -> Unit,
@@ -100,10 +104,14 @@ fun AppSettingsDialog(
     onSaveGeminiApiKey: (String) -> Unit,
     onResetGeminiApiKeyToDefault: () -> Unit,
     onTestGeminiApiKey: (String?) -> Unit,
+    onExportSettings: () -> Unit,
+    onImportSettings: () -> Unit,
+    onUninstallApp: (deleteSettingsFile: Boolean) -> Unit,
     onOpenUrl: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     var geminiKeyInput by remember { mutableStateOf("") }
+    var showUninstallDialog by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("환경 설정") },
@@ -270,6 +278,28 @@ fun AppSettingsDialog(
 
                 HorizontalDivider()
 
+                // 5-2. 앱 실행 시 하단 시스템 메뉴바 숨기기 (몰입 모드)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("하단 시스템 메뉴바 숨기기", fontWeight = FontWeight.Medium)
+                        Text(
+                            "앱 실행 중 하단 내비게이션 바를 숨겨 넓은 화면으로 사용합니다. (하단에서 위로 스와이프하면 일시 표시)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = hideSystemNavBar,
+                        onCheckedChange = onToggleHideSystemNavBar
+                    )
+                }
+
+                HorizontalDivider()
+
                 // 6. Android Auto 차량 화면 실시간 한 줄 가사 표시
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -419,6 +449,66 @@ fun AppSettingsDialog(
 
                 HorizontalDivider()
 
+                // 9-2. 설정 파일 자동 백업 / 복원 & 앱 삭제
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("설정 파일 백업 · 복원", fontWeight = FontWeight.Bold)
+                            Text(
+                                text = if (hasExternalSettingsFile) "자동 저장됨" else "미생성",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (hasExternalSettingsFile) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                        }
+                        Text(
+                            text = "변경된 설정은 ${SettingsBackupManager.DISPLAY_PATH}에 자동 저장되어 업데이트·재설치 시 이전 설정을 자동으로 불러옵니다.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onExportSettings,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("내보내기")
+                            }
+                            OutlinedButton(
+                                onClick = onImportSettings,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("불러오기")
+                            }
+                        }
+                        TextButton(
+                            onClick = { showUninstallDialog = true },
+                            modifier = Modifier.align(Alignment.End)
+                        ) {
+                            Text("앱 삭제 (설정 보관 여부 선택)", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+
+                HorizontalDivider()
+
                 // 10. 앱 정보 (버전 · 제작자) 및 GitHub 업데이트 확인
                 Card(
                     colors = CardDefaults.cardColors(
@@ -533,6 +623,42 @@ fun AppSettingsDialog(
             TextButton(onClick = onDismiss) { Text("닫기") }
         }
     )
+
+    if (showUninstallDialog) {
+        AlertDialog(
+            onDismissRequest = { showUninstallDialog = false },
+            title = { Text("LyricSync 앱 삭제") },
+            text = {
+                Text(
+                    "앱을 삭제할 때 외부 설정 파일(${SettingsBackupManager.DISPLAY_PATH})을 계속 보관할까요?\n" +
+                        "보관하면 나중에 앱을 다시 설치할 때 이전 설정이 자동으로 복원됩니다."
+                )
+            },
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(
+                        onClick = {
+                            showUninstallDialog = false
+                            onUninstallApp(false)
+                        }
+                    ) {
+                        Text("설정 유지하고 삭제")
+                    }
+                    TextButton(
+                        onClick = {
+                            showUninstallDialog = false
+                            onUninstallApp(true)
+                        }
+                    ) {
+                        Text("설정 파일까지 모두 삭제", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUninstallDialog = false }) { Text("취소") }
+            }
+        )
+    }
 }
 
 /**
