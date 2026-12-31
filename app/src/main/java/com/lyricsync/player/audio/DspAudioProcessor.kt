@@ -190,7 +190,9 @@ class DspAudioProcessor : BaseAudioProcessor() {
                         r = r * (1f - reverbWet * 0.35f) + wetR * reverbWet
                     }
 
-                    // 7. 소프트 클리핑 리미터
+                    // 7. NaN/무한대 방어 + 소프트 클리핑 리미터
+                    if (!l.isFinite()) l = 0f
+                    if (!r.isFinite()) r = 0f
                     l = softLimit(l)
                     r = softLimit(r)
 

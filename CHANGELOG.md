@@ -5,6 +5,15 @@ All notable changes to **LyricSync** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.13.1] - 2026-12-31
+
+### Fixed
+- **가사 하이라이트 시 화면 깜빡임 및 재생 중 음 깨짐/늘어짐(테이프 늘어짐·틱 노이즈) 근본 수정**:
+  - 재생 서비스에서 가사 소절이 바뀔 때마다 실행되던 `ExoPlayer.replaceMediaItem()` 호출이 `onMediaItemTransition`을 반복 유발해 진행바/가사 화면 깜빡임과 오디오 클럭 끊김을 일으키던 원인을 제거
+  - `PlayerViewModel.onMediaItemTransition`에 동일 곡 재전환 방어 로직 추가 및 DSP NaN 방어 강화
+- **긴 제목 자동 스크롤 제거 → 손으로 터치·홀드/드래그 스크롤(`HoldToScrollText`) 적용**:
+  - 곡·폴더·앨범·아티스트 및 재생 화면·미니 플레이어에서 자동 마퀴 스크롤을 중지하고, 평소엔 정지 상태를 유지하다가 손으로 터치 후 드래그(또는 재생 화면/미니 플레이어에서 터치 홀드)할 때만 전체 제목을 스크롤해 확인할 수 있도록 개선
+
 ## [1.13.0] - 2026-12-20
 
 ### Added

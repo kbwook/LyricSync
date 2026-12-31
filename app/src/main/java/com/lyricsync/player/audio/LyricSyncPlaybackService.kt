@@ -154,16 +154,13 @@ class LyricSyncPlaybackService : MediaLibraryService() {
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 syncWidget(player)
-                if (isPlaying) {
-                    startAutoLyricTicker()
-                } else {
-                    lyricTickerJob?.cancel()
-                }
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 syncWidget(player)
-                onTrackChangedForAutoLyrics(mediaItem)
+                val trackId = parseTrackId(mediaItem?.mediaId) ?: -1L
+                activeTrackId = trackId
+                activeBaseArtist = mediaItem?.mediaMetadata?.artist?.toString().orEmpty()
             }
         })
         exoPlayer = player
@@ -211,92 +208,6 @@ class LyricSyncPlaybackService : MediaLibraryService() {
         val title = meta?.title?.toString().orEmpty()
         val artist = activeBaseArtist.ifBlank { meta?.artist?.toString().orEmpty() }
         LyricSyncWidgetProvider.updateAllWidgets(this, title, artist, player.isPlaying)
-    }
-
-    private fun onTrackChangedForAutoLyrics(mediaItem: MediaItem?) {
-        val trackId = parseTrackId(mediaItem?.mediaId) ?: -1L
-        activeTrackId = trackId
-        val rawArtist = mediaItem?.mediaMetadata?.artist?.toString().orEmpty()
-        activeBaseArtist = if (rawArtist.startsWith("♪ ")) activeBaseArtist else rawArtist
-        activeLyricsDoc = PlaybackLyricsBridge.getForTrack(trackId)
-        lastInjectedLyricLine = null
-
-        if (trackId <= 0L) return
-
-        // UI가 닫혀 있거나 Android Auto에서 직접 곡을 고른 경우 로컬/캐시/태그 가사를 서비스에서 바로 로드
-        serviceScope.launch {
-            if (activeLyricsDoc != null && activeTrackId == trackId) return@launch
-            val container = (application as LyricSyncApp).container
-            val track = loadFilteredTracks().find { it.id == trackId } ?: return@launch
-            if (activeTrackId == trackId && activeBaseArtist.isBlank()) {
-                activeBaseArtist = track.artist
-            }
-            val loaded = runCatching {
-                container.lyricsRepository.loadLyricsForTrack(track, allowOnlineAutoFetch = false)
-            }.getOrNull()
-            if (loaded != null && activeTrackId == trackId) {
-                activeLyricsDoc = loaded.document
-            }
-        }
-    }
-
-    private fun startAutoLyricTicker() {
-        lyricTickerJob?.cancel()
-        lyricTickerJob = mainScope.launch {
-            val container = (application as LyricSyncApp).container
-            while (isActive) {
-                val player = exoPlayer
-                if (player != null && player.isPlaying) {
-                    val trackId = activeTrackId
-                    val bridged = PlaybackLyricsBridge.getForTrack(trackId)
-                    if (bridged != null) {
-                        activeLyricsDoc = bridged
-                    }
-                    val enabled = container.libraryPreferences.isAndroidAutoLyricsEnabled()
-                    val doc = activeLyricsDoc
-                    if (enabled && doc != null && doc.isSynced && !doc.isEmpty) {
-                        val lineIdx = LrcParser.findActiveLineIndex(doc.lines, player.currentPosition, doc.offsetMs)
-                        val lyricText = doc.lines.getOrNull(lineIdx)?.text?.trim().orEmpty()
-                        if (lyricText.isNotBlank() && lyricText != lastInjectedLyricLine) {
-                            updateCurrentItemLyricMetadata(player, "♪ $lyricText")
-                            lastInjectedLyricLine = lyricText
-                        }
-                    } else if (!enabled && lastInjectedLyricLine != null) {
-                        restoreCurrentItemBaseMetadata(player)
-                        lastInjectedLyricLine = null
-                    }
-                }
-                delay(450L)
-            }
-        }
-    }
-
-    private fun updateCurrentItemLyricMetadata(player: ExoPlayer, lyricDisplay: String) {
-        val idx = player.currentMediaItemIndex
-        if (idx < 0 || idx >= player.mediaItemCount) return
-        val current = player.getMediaItemAt(idx)
-        val updatedMeta = current.mediaMetadata.buildUpon()
-            .setArtist(lyricDisplay)
-            .setSubtitle(lyricDisplay)
-            .build()
-        val updatedItem = current.buildUpon()
-            .setMediaMetadata(updatedMeta)
-            .build()
-        runCatching { player.replaceMediaItem(idx, updatedItem) }
-    }
-
-    private fun restoreCurrentItemBaseMetadata(player: ExoPlayer) {
-        val idx = player.currentMediaItemIndex
-        if (idx < 0 || idx >= player.mediaItemCount) return
-        val current = player.getMediaItemAt(idx)
-        val updatedMeta = current.mediaMetadata.buildUpon()
-            .setArtist(activeBaseArtist)
-            .setSubtitle(null)
-            .build()
-        val updatedItem = current.buildUpon()
-            .setMediaMetadata(updatedMeta)
-            .build()
-        runCatching { player.replaceMediaItem(idx, updatedItem) }
     }
 
     private suspend fun loadFilteredTracks(): List<AudioTrack> {

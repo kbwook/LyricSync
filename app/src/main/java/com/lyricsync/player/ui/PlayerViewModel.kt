@@ -268,6 +268,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 ?: _uiState.value.queue.find { it.id == trackId }
                 ?: allRawTracks.find { it.id == trackId }
 
+            // 동일 곡의 메타데이터/플레이리스트 갱신 시 진행바·가사 화면이 깜빡이지 않도록 무시
+            if (track != null &&
+                track.id == _uiState.value.currentTrack?.id &&
+                reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED
+            ) {
+                return
+            }
+
             // "현재곡 재생 후 정지" 모드 또는 슬립 타이머(현재 곡 종료 후 정지) 처리
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
                 (_uiState.value.repeatMode == RepeatMode.STOP_AFTER_CURRENT ||

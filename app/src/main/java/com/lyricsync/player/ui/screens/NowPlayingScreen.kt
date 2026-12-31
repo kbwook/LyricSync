@@ -3,7 +3,6 @@ package com.lyricsync.player.ui.screens
 import android.graphics.drawable.BitmapDrawable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -146,19 +145,17 @@ fun NowPlayingScreen(
                 ),
                 title = {
                     Column {
-                        Text(
+                        HoldToScrollText(
                             text = track?.title ?: "재생 중인 곡 없음",
                             style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE)
+                            enableHoldAutoScroll = true
                         )
                         if (track != null) {
-                            Text(
+                            HoldToScrollText(
                                 text = "${track.artist} · ${track.formatLabel}".trim(' ', '·'),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE)
+                                enableHoldAutoScroll = true
                             )
                         }
                     }
@@ -398,19 +395,17 @@ fun NowPlayingScreen(
                                     .aspectRatio(1f)
                             )
                             Spacer(Modifier.height(18.dp))
-                            Text(
+                            HoldToScrollText(
                                 text = track.title,
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE)
+                                enableHoldAutoScroll = true
                             )
-                            Text(
+                            HoldToScrollText(
                                 text = "${track.artist} · ${track.album}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE)
+                                enableHoldAutoScroll = true
                             )
                         }
                     }
